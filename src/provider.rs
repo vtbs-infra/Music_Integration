@@ -226,6 +226,7 @@ impl From<netease::NetSong> for Track {
                 .al
                 .id
                 .or_else(|| t.al_legacy["id"].as_i64())
+                .filter(|n| *n > 0)
                 .map(|n| n.to_string())
                 .unwrap_or_default(),
             singer: t
@@ -233,6 +234,7 @@ impl From<netease::NetSong> for Track {
                 .first()
                 .or_else(|| t.ar_legacy.first())
                 .and_then(|v| v.id)
+                .filter(|n| *n > 0)
                 .map(|n| n.to_string())
                 .unwrap_or_default(),
             title: t.name,
@@ -258,6 +260,7 @@ impl From<qq::QqSong> for Track {
             album: t.album,
             cover,
             media: t.media_mid,
+            singer: t.singer_mid,
             collection: t.album_mid,
             ms: t.duration_ms,
             vip: t.vip,
@@ -277,6 +280,7 @@ impl From<kugou::KgSong> for Track {
             ms: t.duration_ms,
             vip: t.vip,
             album_id: t.album_id,
+            singer: t.singer_id,
             collection: if t.album_id > 0 {
                 t.album_id.to_string()
             } else {
@@ -422,11 +426,13 @@ pub fn browse(s: &str, action: &str, id: &str, q: &str, page: i64) -> Result<Val
         "chart" => return Ok(json!(chart(s, id)?)),
         _ if id.is_empty() => return Err("缺少曲目或专辑编号".into()),
         "lyrics" => {
-            return Ok(json!(match s {
-                "ne" => netease::lyric(number(id)?, None)?.map(|l| l.lrc),
-                "qq" => qq::lyric(id)?.map(|l| l.lrc),
-                _ => kugou::lyric(id)?,
-            }))
+            let (lrc, trans) = match s {
+                "ne" => netease::lyric(number(id)?, None)?.map(|l| (l.lrc, l.trans)),
+                "qq" => qq::lyric(id)?.map(|l| (l.lrc, l.trans)),
+                _ => kugou::lyric(id)?.map(|l| (l, None)),
+            }
+            .unwrap_or_default();
+            return Ok(json!({"lrc":lrc, "trans":trans}));
         }
         _ => (),
     }
@@ -548,6 +554,14 @@ mod tests {
         assert!(Pages::default()
             .push(&[json!(1)], 100, None, Some(true))
             .is_err());
+    }
+    #[test]
+    fn placeholder_ids_do_not_open_invalid_artist_or_album_pages() {
+        let song: netease::NetSong = serde_json::from_value(json!({
+            "id":42,"name":"placeholder","ar":[{"id":0,"name":"anonymous"}],"al":{"id":-1,"name":"demo"}
+        })).unwrap();
+        let track = Track::from(song);
+        assert!(track.singer.is_empty() && track.collection.is_empty());
     }
     #[test]
     fn digital_albums_are_paid() {

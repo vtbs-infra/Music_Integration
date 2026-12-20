@@ -1,6 +1,6 @@
 [package]
 name = "soundweave"
-version = "0.1.0"
+version = "0.4.3"
 edition = "2021"
 description = "音桥 · Windows 三平台聚合音乐播放器"
 license-file = "LICENSE.md"
@@ -14,15 +14,26 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = "~2.6"
 
 [dependencies]
+cpal = "0.17"
+symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "ogg", "vorbis", "wav", "pcm", "alac", "opt-simd"] }
+rubato = "0.16"
+ringbuf = "0.4"
+ebur128 = "0.1"
+lofty = "0.22"
+encoding_rs = "0.8"
+windows = { version = "0.61", features = ["Foundation","Media","Storage_Streams","Win32_Foundation","Win32_System_Com","Win32_System_WinRT_Media","Win32_UI_Shell","Win32_Media_Audio","Win32_UI_Shell_PropertiesSystem","Win32_Devices_FunctionDiscovery","Win32_System_Variant"] }
+windows-core = "0.61"
 tauri = { version = "~2.11", features = ["tray-icon"] }
 winreg = "0.56"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_Storage_FileSystem"] }
+ring = "0.17"
+semver = "1"
 ureq = { version = "~2.12", features = ["json"] }
 percent-encoding = "2"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png","jpeg"] }
 qrcode = { version = "0.14", default-features = false, features = ["image"] }
 parking_lot = "0.12"
 base64 = "0.22"

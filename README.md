@@ -2,36 +2,48 @@
 
 # 音桥 · Soundweave
 
-**聚合网易云音乐、QQ 音乐与酷狗音乐的 Windows 播放器**
+**一个播放队列，听遍网易云音乐、QQ 音乐、酷狗音乐和本地曲库。**
 
-一次搜索，选出喜欢的版本，把三个平台的歌排进同一个播放队列。
-
-[获取音桥](#获取音桥) · [使用指南](WINDOWS.md) · [从源码构建](#从源码构建) · [反馈问题](https://github.com/vtbs-infra/Music_Integration/issues)
+[**下载 Windows x64 便携版**](https://github.com/vtbs-infra/Music_Integration/releases/latest/download/Soundweave-Windows-x64.zip) · [v0.4.3 发布说明](https://github.com/vtbs-infra/Music_Integration/releases/tag/v0.4.3) · [使用指南](WINDOWS.md) · [反馈问题](https://github.com/vtbs-infra/Music_Integration/issues)
 
 </div>
 
-![音桥的发现音乐页，左侧为三个音乐账号，中间为热门单曲和来源，底部为播放控制栏](docs/soundweave.png)
+![音桥的发现音乐页，可切换三家平台和热门榜单，底部显示当前歌曲、播放进度、音质和音效控制](docs/soundweave.png)
 
-## 用音桥听歌
+## 开始听歌
 
-- **聚合搜索。** 按 `Ctrl + K` 搜索歌名或歌手。结果保留平台来源和时长，方便挑选原唱、现场版或翻唱。
-- **混合播放。** 点播单曲时保留已有队列。右键可插播、追加到队尾或查找其他平台版本，也可以拖动排序。重启后能从上次的位置继续听。
-- **查看歌词。** 点击播放器左下角的封面或歌名，查看专辑和滚动歌词。点击带时间标记的歌词可跳到对应段落。
-- **本地歌单。** 将三家平台的歌曲放进同一张本地歌单，按歌名或歌手筛选，导出 JSON 或带音桥曲目标识的 M3U 清单。
-- **管理歌单。** 登录后可在「我的歌单」查看各平台的歌单。在网易云自建歌单中添加或移除歌曲时，音桥会先显示改动，等你确认后再保存并核对结果。
-- **跨平台收藏。** 在 QQ 音乐或酷狗音乐的歌曲旁点 `＋`，从网易云搜索结果中选定同一录音，再选择要保存的网易云歌单。
+1. 下载并解压 `Soundweave-Windows-x64.zip`，双击 `Soundweave.exe`。如果系统提示缺少 WebView2，请安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+2. 按 `Ctrl + K` 搜索歌名、歌手、专辑、歌单或歌词，也可以粘贴平台分享链接。想听电脑里的歌，在「本地音乐」中添加文件夹即可。
+3. 点击歌名播放，右键可插播或追加到队尾。点右下角的队列按钮，直接在当前页面拖动排序。按 `Esc` 收起队列，点「整页」可把队列存为本地歌单。
 
-在「设置与日志」中可切换浅色、深色或跟随系统，也可开启关闭窗口时最小化到托盘。音桥支持键盘媒体键和 Windows 系统媒体控制。
+浏览榜单、搜索和播放公开免费曲目无需登录。使用个人歌单或会员权益时，请在左侧「音乐账号」选择对应平台扫码。三个账号可以同时登录，无需安装官方桌面客户端。在线曲目的可用性和实际音质取决于来源平台的授权与账号权益。
 
-每首歌都从标注的平台播放。可播放范围和实际音质由该平台的曲目授权与账号权益决定，底部播放器会显示实际返回的音质。
+## 把喜欢的歌放在一起
 
-## 获取音桥
+| 歌曲来源 | 可以做什么 |
+| --- | --- |
+| 网易云音乐 | 浏览和播放个人歌单，向自建歌单或「我喜欢」添加、移除曲目。提交前预览改动，写入后自动回读核对。 |
+| QQ 音乐、酷狗音乐 | 浏览和播放个人歌单，保留原平台歌单。使用「匹配到网易云」分批试听、核对版本，确认后写入指定的网易云歌单。 |
+| 本地音乐 | 扫描 MP3、FLAC、M4A、OGG、WAV 等音频，读取封面、标签和同名 LRC 歌词。离线文件夹会保留上一次的记录。 |
 
-音桥支持 **Windows x64**，运行时需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。无需安装三家官方桌面客户端。
+**本地歌单**可以混放这四种来源的歌曲，支持筛选、排序，以及 JSON 和 M3U 清单导入导出。清单只包含曲目信息和音桥使用的标识，不含音频文件。详见[本地混合歌单](WINDOWS.md#本地混合歌单)。
 
-目前可按下方步骤从源码构建。若 [Releases](https://github.com/vtbs-infra/Music_Integration/releases) 提供 `Soundweave-Windows-x64.zip`，下载解压后双击 `Soundweave.exe` 即可运行。
+## 播放与音效
 
-打开音桥后，可以直接浏览榜单、搜索并播放免费曲目。要访问个人歌单或使用会员权益，请在左侧「音乐账号」选择对应平台扫码。下次启动时，音桥会尝试恢复仍有效的会话。
+| 深色模式下的播放队列 | 音效与输出设备 |
+| :---: | :---: |
+| [![右侧队列抽屉，可定位正在播放的歌曲并拖动排序](docs/queue.png)](docs/queue.png) | [![选择扬声器、响度均衡、10 段均衡器预设和淡入淡出时长](docs/effects.png)](docs/effects.png) |
+
+- **播放控制**　鼠标移到进度条上可预览时间，在音量图标上滚动可调节音量。支持媒体键、Windows 系统媒体控制、托盘播放和重启续播。
+- **歌词**　点击左下角的封面查看滚动歌词，点击歌词跳到对应段落。点底栏的「词」打开置顶桌面歌词，可调整字号、颜色、双语显示和鼠标穿透。
+- **音效**　选择输出设备，开启响度均衡或切歌淡入淡出。从 8 个预设开始调整 10 段均衡器，双击滑块可单独归零，也可以保存自己的预设。
+- **睡眠定时**　选择倒计时，或让当前歌曲自然播完，再自动暂停或退出。
+
+## 获取更新
+
+在「设置与日志」中点击「检查更新」。下载完成后，音桥会校验更新清单的签名和程序摘要，由你确认重启。启动时检查默认关闭。音乐服务可以保持直连，同时为 GitHub 更新单独启用系统代理。
+
+如果旧版没有更新入口，退出音桥后手动解压[最新便携包](https://github.com/vtbs-infra/Music_Integration/releases/latest/download/Soundweave-Windows-x64.zip)即可。账号、歌单和播放设置保存在 Windows 用户目录。详见[软件更新](WINDOWS.md#软件更新)。
 
 ## 从源码构建
 
@@ -44,7 +56,7 @@ cargo build --release --locked
 .\target\release\soundweave.exe
 ```
 
-界面资源随程序一起编译。构建和运行单个可执行文件无需 Node.js。若要生成包含使用指南和第三方许可的便携包，请安装 Node.js，运行 `.\tools\package.ps1`。若依赖已缓存，可加 `-Offline` 离线构建。
+界面资源随程序一起编译。构建和运行单个可执行文件无需 Node.js。若要生成包含使用指南和第三方许可的便携包，请安装 Node.js，运行 `.\tools\package.ps1`。若依赖已缓存，可加 `-Offline` 离线构建。维护者发布新版时请参阅[更新包签名与发布](docs/updates.md)。
 
 ## 数据与反馈
 
@@ -56,6 +68,6 @@ cargo build --release --locked
 
 音桥的原创代码采用 [Parity Public License 7.0.0](LICENSE.md)。贡献者为 QingKong Isaac 和 Fox-yun。
 
-音桥基于 Rust、Tauri 2 和 SQLite 构建。音乐平台适配器使用并修改了 [RustMusic](https://github.com/LingyunStudio/RustMusic/tree/94627ec362cae1f1912e72ccf9a597fad02f9da4/src-tauri/src) 的部分代码，版权归 LingyunStudio 所有，按 [Apache License 2.0](vendor/rustmusic/LICENSE) 使用。
+音桥基于 Rust、Tauri 2 和 SQLite 构建。音频由 Symphonia 解码，使用 Rubato 重采样、ebur128 分析响度，通过 CPAL 和 Windows WASAPI 输出。音乐平台适配器使用并修改了 [RustMusic](https://github.com/LingyunStudio/RustMusic/tree/94627ec362cae1f1912e72ccf9a597fad02f9da4/src-tauri/src) 的部分代码，版权归 LingyunStudio 所有，按 [Apache License 2.0](vendor/rustmusic/LICENSE) 使用。
 
 音桥是独立的第三方客户端，与上述音乐平台无官方隶属关系。

@@ -32,10 +32,10 @@
           ><input
             id="q"
             type="search"
-            maxlength="90"
+            maxlength="2048"
             autocomplete="off"
             aria-label="聚合搜索"
-            placeholder="搜索歌曲、歌手或专辑"
+            placeholder="搜索音乐或粘贴链接"
           /><kbd>Ctrl K</kbd>
         </form>
         <div class="fill"></div>
@@ -55,11 +55,12 @@
           <button class="icon" data-act="favCurrent" id="favCurrent" title="收藏到本地"></button>
         </div>
         <div class="progress">
-          <span id="pos">00:00</span
-          ><input type="range" id="seek" aria-label="播放进度" min="0" max="1000" value="0" /><span
-            id="dur"
-            >00:00</span
-          >
+          <span id="pos">00:00</span>
+          <div class="seekWrap">
+            <span id="seekTip" hidden>00:00</span>
+            <input type="range" id="seek" aria-label="播放进度" min="0" max="1000" value="0" />
+          </div>
+          <span id="dur">00:00</span>
         </div>
       </section>
       <section class="audioTools">
@@ -72,14 +73,31 @@
           <option value="atmos">全景声</option>
           <option value="master">母带</option>
         </select>
+        <button
+          class="icon"
+          id="effects"
+          data-act="effects"
+          title="音效与输出设备"
+          aria-label="音效与输出设备"
+        ></button>
+        <button
+          class="icon"
+          id="desktopLyric"
+          data-act="overlay"
+          title="桌面歌词"
+          aria-label="桌面歌词"
+        ></button>
+        <button class="icon" id="sleep" data-act="sleep" title="睡眠定时" aria-label="睡眠定时"></button>
+        <span class="audioSep" aria-hidden="true"></span>
         <button class="icon" id="volumeIcon" data-act="mute" title="静音"></button>
         <input type="range" min="0" max="100" value="60" id="volume" aria-label="音量" />
-        <button class="icon" id="queue" data-act="queue" title="播放队列"></button>
+        <button class="icon" id="queue" data-act="queueDrawer" title="播放队列" aria-label="播放队列"></button>
       </section>
     </footer>
-    <audio id="audio" referrerpolicy="no-referrer"></audio>
     <input type="file" id="importFile" hidden accept=".json,.m3u,.m3u8" />
     <div id="failure" hidden></div>
+    <div id="drawerBackdrop" hidden></div>
+    <div id="queueDrawer" role="region" aria-label="当前播放队列" hidden></div>
     <div role="status" id="toast"></div>
     <dialog id="panel"></dialog>
   </body>

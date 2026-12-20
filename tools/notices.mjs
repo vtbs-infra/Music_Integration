@@ -5,8 +5,11 @@ import { join, dirname } from 'node:path'
 const data = JSON.parse(execFileSync('cargo', [
   'metadata', '--format-version', '1', '--locked', ...(process.argv.includes('--offline')?['--offline']:[]), '--filter-platform', 'x86_64-pc-windows-msvc',
 ], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }))
+const version = data.packages.find((p) => p.id === data.resolve.root).version
+if (version !== JSON.parse(readFileSync('tauri.conf.json', 'utf8')).version)
+  throw Error('Cargo.toml and tauri.conf.json must use the same version')
 const parts = [
-  'Soundweave for Windows 0.1.0',
+  'Soundweave for Windows ' + version,
   'Includes modified portions of RustMusic, copyright 2026 LingyunStudio (RustMusic).',
   'Source https://github.com/LingyunStudio/RustMusic/tree/94627ec362cae1f1912e72ccf9a597fad02f9da4',
   'See LICENSE-RustMusic.txt for the Apache License, Version 2.0.',

@@ -1,6 +1,7 @@
 // Soundweave changes: preserve ordered IDs and count unavailable songs, do not log remote responses, return playlist ownership and kind, validate complete data before replacing local snapshots, guard missing IDs.
 //! 网易云账号 UID 解析、用户歌单、歌单曲目分页与“我喜欢”读写。
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use super::crypto::{cookie_header, weapi_post, TIMEOUT, UA};
@@ -202,29 +203,66 @@ fn ordered_ids(v: &serde_json::Value) -> Result<(Vec<i64>, usize), String> {
 }
 
 pub fn playlist_ids(pid: i64, music_u: &str) -> Result<Vec<i64>, String> {
-    let v = detail(pid, music_u, 1)?;
-    let (ids, total) = ordered_ids(&v)?;
-    if ids.len() != total || (total > 0 && !v["playlist"]["trackIds"].is_array()) {
+    Ok(edit_ids(&detail(pid, music_u, 1)?)?.0)
+}
+
+fn edit_ids(v: &serde_json::Value) -> Result<(Vec<i64>, usize), String> {
+    let (ids, total) = ordered_ids(v)?;
+    // Unavailable entries can lack an ID. Never infer the full list from n=1 tracks.
+    if total > 0 && v["playlist"]["trackIds"].as_array().is_none_or(Vec::is_empty) {
         return Err("云端曲目编号不完整，请同步歌单后再编辑".into());
     }
-    Ok(ids)
+    Ok((ids, total))
 }
 
 pub fn playlist_detail(pid: i64, music_u: &str) -> Result<(Vec<NetSong>, usize, Vec<i64>), String> {
-    assemble_tracks(detail(pid, music_u, 1000)?, music_u)
+    assemble_tracks(detail(pid, music_u, 1000)?, music_u, None)
 }
 
-fn assemble_tracks(v: serde_json::Value, music_u: &str) -> Result<(Vec<NetSong>, usize, Vec<i64>), String> {
-    let (ids, expected) = ordered_ids(&v)?;
+pub fn public_playlist(pid:i64)->Result<(String,String,String,Vec<NetSong>,usize), String>{
+    let value=detail(pid,"",1000)?;
+    let p=&value["playlist"];
+    let name=p["name"].as_str().unwrap_or("公开歌单").to_owned();
+    let cover=p["coverImgUrl"].as_str().unwrap_or_default().to_owned();
+    let creator=p["creator"]["nickname"].as_str().unwrap_or_default().to_owned();
+    let (tracks,missing,_)=assemble_tracks(value,"",None)?;
+    Ok((name,cover,creator,tracks,missing))
+}
+
+pub fn track_detail(id:i64)->Result<NetSong,String>{
+    let payload=serde_json::json!({"c":format!("[{{\"id\":{id}}}]"),"ids":format!("[{id}]")});
+    let v=weapi_post("/weapi/v3/song/detail",&payload.to_string(),None)?;
+    serde_json::from_value::<NetSong>(v["songs"][0].clone()).map_err(|_|"未找到网易云歌曲".into())
+}
+
+// After an edit always use the server's full, ordered membership. A recent snapshot
+// can supply existing metadata, but must never decide which songs are in the list.
+pub fn playlist_after_edit<T: Clone + From<NetSong>>(
+    pid: i64,
+    music_u: &str,
+    cached: HashMap<i64, T>,
+) -> Result<(Vec<T>, usize, Vec<i64>), String> {
+    assemble_tracks(detail(pid, music_u, 1)?, music_u, Some(cached))
+}
+
+fn assemble_tracks<T: Clone + From<NetSong>>(
+    v: serde_json::Value,
+    music_u: &str,
+    cached: Option<HashMap<i64, T>>,
+) -> Result<(Vec<T>, usize, Vec<i64>), String> {
+    let (ids, expected) = if cached.is_some() {
+        edit_ids(&v)?
+    } else {
+        ordered_ids(&v)?
+    };
     let parse_song = |t: &serde_json::Value| -> Option<NetSong> {
         serde_json::from_value::<NetSong>(t.clone()).ok()
     };
-    // 详情先归并到 map：v6 的 playlist/tracks（前 1000 条）优先，零请求
-    let mut by_id: std::collections::HashMap<i64, NetSong> = std::collections::HashMap::new();
+    let mut by_id = cached.unwrap_or_default();
     if let Some(tracks) = v.pointer("/playlist/tracks").and_then(|x| x.as_array()) {
         for t in tracks {
             if let Some(song) = parse_song(t) {
-                by_id.insert(song.id, song);
+                by_id.insert(song.id, song.into());
             }
         }
     }
@@ -254,7 +292,7 @@ fn assemble_tracks(v: serde_json::Value, music_u: &str) -> Result<(Vec<NetSong>,
         if let Some(songs) = resp["songs"].as_array() {
             for t in songs {
                 if let Some(song) = parse_song(t) {
-                    by_id.insert(song.id, song);
+                    by_id.insert(song.id, song.into());
                 }
             }
         }
@@ -276,13 +314,44 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn edit_preflight_skips_invalid_ids_but_rejects_partial_responses() {
+        let mut v = json!({"playlist":{"trackCount":5,"trackIds":[{"id":7},{},{"id":0},{"id":8}]}});
+        assert_eq!(edit_ids(&v).unwrap(), (vec![7, 8], 5));
+        v["playlist"]["more"] = json!(true);
+        assert!(edit_ids(&v).is_err());
+        assert!(edit_ids(&json!({"playlist":{"trackCount":5,"tracks":[{"id":7}]}})).is_err());
+        let empty = json!({"playlist":{"trackCount":0,"trackIds":[]}});
+        assert_eq!(edit_ids(&empty).unwrap(), (vec![], 0));
+    }
+
+    #[test]
+    fn large_edit_readback_uses_server_order_and_fetches_no_known_details() {
+        let cached: HashMap<i64, crate::provider::Track> = (1..=1200)
+            .map(|id| (id, crate::provider::Track { id: id.to_string(), ..Default::default() }))
+            .collect();
+        // The phone removed 1, reversed the remaining rows, and an unavailable row remains.
+        let mut rows = vec![json!({"id": 3000}), json!({})];
+        rows.extend((2..=1200).rev().map(|id| json!({"id":id})));
+        let v = json!({"playlist":{
+            "trackCount":rows.len(), "trackIds":rows, "tracks":[{"id":3000,"name":"new"}]
+        }});
+        let (songs, missing, ids) = assemble_tracks(v, "", Some(cached)).unwrap();
+        assert_eq!(missing, 1);
+        assert_eq!(songs.len(), 1200);
+        assert_eq!(songs[0].title, "new");
+        assert_eq!(songs[1].id, "1200");
+        assert_eq!(ids.last(), Some(&2));
+        assert!(!ids.contains(&1));
+    }
+
+    #[test]
     fn duplicate_ids_keep_their_position_and_missing_rows_are_reported() {
         let response = json!({"playlist": {
             "trackCount": 4,
             "trackIds": [{"id": 4}, {"id": 7}, {"id": 4}, {}],
             "tracks": [{"id": 7, "name":"B"}, {"id":4, "name":"A"}]
         }});
-        let (rows, missing, ids) = assemble_tracks(response, "").unwrap();
+        let (rows, missing, ids) = assemble_tracks::<NetSong>(response, "", None).unwrap();
         assert_eq!(ids, vec![4, 7, 4]);
         assert_eq!(rows.into_iter().map(|v|v.id).collect::<Vec<_>>(), ids);
         assert_eq!(missing, 1);

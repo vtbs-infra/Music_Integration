@@ -1,4 +1,4 @@
-// Soundweave changes: omitted upstream tests, LRC lyrics only.
+// Soundweave changes: LRC lyrics only, primary artist IDs, configurable proxy pools.
 //! QQ 音乐接口客户端（搜索 / 取播放链接 / 歌词 / 扫码登录）
 //!
 //! 仅以用户自身账号访问：免费曲目匿名可播，VIP 曲目需用户登录且按其
@@ -47,34 +47,22 @@ pub fn init_guid(conn: &rusqlite::Connection) {
     });
 }
 
-/// Follow the same proxy settings as other Soundweave providers.
-/// agent 缓存可重建（issue#8-2）：网络切换后连接池里的死连接不会
-/// 自愈，传输错误时 rebuild_agents() 清空缓存，下次请求重建。
-pub fn http_agent() -> ureq::Agent {
-    if let Some(a) = HTTP_AGENT.read().unwrap().clone() {
-        return a;
-    }
-    let a = crate::net::agent_builder().build();
-    *HTTP_AGENT.write().unwrap() = Some(a.clone());
-    a
+// Keep the no-redirect client isolated while sharing Soundweave's proxy policy.
+static HTTP_AGENT: crate::proxy::Pool = crate::proxy::Pool::new(ureq::AgentBuilder::new);
+static NO_REDIRECT_AGENT: crate::proxy::Pool =
+    crate::proxy::Pool::new(|| ureq::AgentBuilder::new().redirects(0));
+
+pub fn http_agent() -> std::sync::Arc<crate::proxy::Client> {
+    HTTP_AGENT.client()
 }
 
-fn no_redirect_agent() -> ureq::Agent {
-    if let Some(a) = NO_REDIRECT_AGENT.read().unwrap().clone() {
-        return a;
-    }
-    let a = crate::net::agent_builder().redirects(0).build();
-    *NO_REDIRECT_AGENT.write().unwrap() = Some(a.clone());
-    a
+fn no_redirect_agent() -> std::sync::Arc<crate::proxy::Client> {
+    NO_REDIRECT_AGENT.client()
 }
 
-static HTTP_AGENT: std::sync::RwLock<Option<ureq::Agent>> = std::sync::RwLock::new(None);
-static NO_REDIRECT_AGENT: std::sync::RwLock<Option<ureq::Agent>> = std::sync::RwLock::new(None);
-
-/// 网络级失败后重建连接池（调用方在传输错误重试前调用）
-fn rebuild_agents() {
-    *HTTP_AGENT.write().unwrap() = None;
-    *NO_REDIRECT_AGENT.write().unwrap() = None;
+pub(crate) fn rebuild_agents() {
+    HTTP_AGENT.reset();
+    NO_REDIRECT_AGENT.reset();
 }
 
 /// QQ 请求的传输级错误恢复：重建 agent → 等 600ms → 重试一次（issue#8-2）
@@ -255,6 +243,7 @@ pub struct QqSong {
     pub song_id: u64,
     pub name: String,
     pub singer: String,
+    pub singer_mid: String,
     pub album: String,
     pub album_mid: String,
     /// 媒体文件 mid（构造 vkey filename 用）
@@ -263,7 +252,26 @@ pub struct QqSong {
     pub vip: bool,
 }
 
+// Soundweave uses the first credited artist, matching the first displayed name.
+fn singer_mid(row: &serde_json::Value) -> String {
+    ["/singer/0/mid", "/singer/0/singermid", "/singermid", "/singerMid"]
+        .iter()
+        .filter_map(|path| row.pointer(path)?.as_str())
+        .find(|s| !s.is_empty() && *s != "0")
+        .unwrap_or_default()
+        .to_owned()
+}
+
 mod browse;
+pub fn track_detail(mid:&str)->Result<QqSong,String>{
+    let numeric=mid.parse::<u64>().ok();
+    let data=musicu_signed(&serde_json::json!({
+        "comm":{"ct":24,"cv":0,"format":"json","uin":0},
+        "req_1":{"module":"music.trackInfo.UniformRuleCtrl","method":"CgiGetTrackInfo",
+        "param":{"types":[1],"ids":[numeric.unwrap_or_default()],"mids":[if numeric.is_some(){""}else{mid}]}}
+    }),None)?;
+    playlists::song_from_diss_json(&data["req_1"]["data"]["tracks"][0]).ok_or("未找到 QQ 音乐歌曲".into())
+}
 mod login;
 mod playlists;
 mod lyric;

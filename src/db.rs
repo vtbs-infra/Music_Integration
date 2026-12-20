@@ -8,7 +8,14 @@ pub fn init(c: &Connection) -> Result<()> {
     c.execute_batch(
         "PRAGMA busy_timeout=3000;
         PRAGMA secure_delete=ON;
-        CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY,v TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY,v TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS local_folders(path TEXT PRIMARY KEY, added_at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS local_tracks(
+            id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, folder TEXT NOT NULL, mtime INTEGER NOT NULL,
+            size INTEGER NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL,
+            ms INTEGER NOT NULL, format TEXT NOT NULL, kbps INTEGER NOT NULL, has_cover INTEGER NOT NULL);
+         CREATE INDEX IF NOT EXISTS local_folder_idx ON local_tracks(folder);
+         CREATE TABLE IF NOT EXISTS loudness_cache(key TEXT PRIMARY KEY,lufs REAL,peak REAL,updated_at INTEGER);
         CREATE TABLE IF NOT EXISTS sessions (source TEXT PRIMARY KEY,secret BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS library (source TEXT,uid TEXT,item TEXT,body TEXT NOT NULL,
           PRIMARY KEY(source,uid,item));",

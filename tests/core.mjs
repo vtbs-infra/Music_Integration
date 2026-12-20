@@ -6,6 +6,7 @@ import {
   safeImage,
   distinct,
   parseLyrics,
+  lyricView,
   encodeList,
   decodeList,
   filterTracks,
@@ -53,8 +54,60 @@ test('line lyrics support offsets and repeated timestamps', () => {
     { time: 59.9, text: 'a' },
   ])
 })
+test('lyrics remove metadata without losing untimed verses', () => {
+  assert.deepEqual(lyricView('[ti:歌名]\n[ar:艺人]\n[by:作者]'), { lines: [], text: '' })
+  assert.equal(
+    lyricView('[al:专辑]\n{"t":0,"c":[]}\n第一行\n[副歌]\n第二行').text,
+    '第一行\n[副歌]\n第二行',
+  )
+  assert.equal(lyricView({ lrc: '原文', trans: '翻译' }).text, '原文\n\n翻译')
+})
+test('bilingual lyrics pair nearby timestamps without shifting past gaps or repeating lines', () => {
+  const { lines } = lyricView({
+    lrc: '[00:00.20]Intro\n[00:03.00]First\n[00:06.00]Second\n[00:12.00]Last',
+    trans:
+      '[offset:100]\n[00:00.30]Intro\n[00:03.23]第一句\n[00:06.10]//\n[00:08.10]无关\n[00:11.99]最后一句',
+  })
+  assert.deepEqual(
+    lines.map((l) => l.translation),
+    [undefined, '第一句', undefined, '最后一句'],
+  )
+})
+test('timestamp collisions do not hide later translations and untimed translations stay readable', () => {
+  const withDuplicates = lyricView({ lrc: '[00:00]A\n[00:00]B\n[00:01]C', trans: '[00:01]丙' })
+  assert.equal(withDuplicates.lines[2].translation, '丙')
+  assert.equal(lyricView({ lrc: '[00:01]A', trans: '[ar:歌手]\n甲' }).text, '甲')
+  assert.equal(lyricView('[00:00.00]\n[ti:标题]').text, '')
+})
 test('untrusted album image URLs are not loaded', () => {
   assert(!safeImage('https://music.126.net.example.com/'))
   assert(!safeImage('file:///a'))
   assert(safeImage('http://p1.music.126.net/cover.jpg').startsWith('https://'))
+})
+
+test('export only a local ID and reject paths and malformed IDs', () => {
+  const local = {
+    source: 'local',
+    id: '0123456789abcdef',
+    artist: '私密',
+    title: '本地文件名',
+    path: 'C:/Users/demo/song.flac',
+  }
+  for (const fmt of ['json', 'm3u']) {
+    const data = encodeList('混播', [local, { source: 'qq', id: 'abc', title: 'track' }], fmt)
+    assert.match(data, /soundweave:\/\/local\/0123456789abcdef/)
+    assert.doesNotMatch(data, /Users|私密|本地文件名|song\.flac/)
+    assert.deepEqual(
+      decodeList(data, 'list').songs.map((v) => v.id),
+      [local.id, 'abc'],
+    )
+  }
+  for (const s of [
+    'soundweave://local/..',
+    'soundweave://local/abc',
+    'file:///C:/system',
+    'soundweave://local/0123456789abcdeZ',
+  ]) {
+    assert.throws(() => decodeList(s, 'list'))
+  }
 })

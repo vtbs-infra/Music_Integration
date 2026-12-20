@@ -65,7 +65,7 @@ struct Slot {
     pending: Mutex<Option<Pending>>,
 }
 pub struct Service {
-    c: Mutex<Connection>,
+    pub(crate) c: Mutex<Connection>,
     slots: [Slot; 3],
     pub tray: AtomicBool,
 }
@@ -73,6 +73,7 @@ impl Service {
     pub fn new(c: Connection) -> Result<Self> {
         db::init(&c)?;
         qq::init_guid(&c);
+        crate::proxy::use_system(db::get_setting(&c, "proxy").as_deref() == Some("system"));
         if let (Some(mid), Some(dfid)) = (
             db::get_setting(&c, "kg_mid"),
             db::get_setting(&c, "kg_dfid"),
@@ -98,12 +99,44 @@ impl Service {
         let key = args["key"].as_str().unwrap_or("");
         if !matches!(
             key,
-            "favorites" | "playlists" | "history" | "queue" | "position" | "tray"
+            "favorites"
+                | "playlists"
+                | "history"
+                | "queue"
+                | "position"
+                | "tray"
+                | "proxy"
+                | "audioPrefs"
+                | "eqPresets"
         ) {
             return Err("未知本地设置".into());
         }
         let c = self.c.lock();
         match action {
+            "load" if matches!(key, "audioPrefs" | "eqPresets") => Ok(db::get_setting(&c, key)
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or(Value::Null)),
+            "save" if matches!(key, "audioPrefs" | "eqPresets") => {
+                c.execute(
+                    "INSERT OR REPLACE INTO settings VALUES(?,?)",
+                    [key, &args["value"].to_string()],
+                )
+                .map_err(|_| "音效设置保存失败")?;
+                Ok(Value::Null)
+            }
+            "load" if key == "proxy" => Ok(json!(
+                db::get_setting(&c, "proxy").unwrap_or_else(|| "direct".into())
+            )),
+            "save" if key == "proxy" => {
+                let mode = args["value"]
+                    .as_str()
+                    .filter(|v| matches!(*v, "direct" | "system"))
+                    .ok_or("无效的代理策略")?;
+                c.execute("INSERT OR REPLACE INTO settings VALUES('proxy',?1)", [mode])
+                    .map_err(|_| "代理设置保存失败")?;
+                crate::proxy::use_system(mode == "system");
+                Ok(Value::Null)
+            }
             "load" if key == "tray" => Ok(json!(self.tray.load(Ordering::Relaxed))),
             "load" => db::get(&c, "local", "", key),
             "save" if key == "tray" => {
@@ -124,6 +157,9 @@ impl Service {
         }
     }
     pub fn execute(&self, s: &str, action: &str, args: Value) -> Result<Value> {
+        if s == "local" && matches!(action, "media" | "rescan" | "forget_folder" | "lyrics") {
+            return crate::local_media::request(self, action, args["id"].as_str().unwrap_or(""));
+        }
         if s == "local" {
             return self.local(action, args);
         }
@@ -178,6 +214,15 @@ impl Service {
         let id = args["id"].as_str().unwrap_or("");
         let nonce = args["nonce"].as_str().unwrap_or("");
         match action {
+            "search_typed" | "public_playlist" | "track_detail" | "collection" => {
+                return crate::discovery::browse(s, action, &args);
+            }
+            "link" => {
+                return crate::link::resolve(
+                    args["text"].as_str().unwrap_or(""),
+                    args["follow"] == true,
+                )
+            }
             "search" | "suggest" | "chart" | "charts" | "album" | "artist" | "lyrics" => {
                 let page = args["page"].as_i64().unwrap_or(1).clamp(1, 1000);
                 return provider::browse(s, action, id, args["q"].as_str().unwrap_or(""), page);
@@ -315,6 +360,21 @@ mod tests {
         Service::new(Connection::open_in_memory().unwrap()).unwrap()
     }
     #[test]
+    fn proxy_preference_defaults_to_direct_and_persists() {
+        let api = api();
+        let load = || {
+            api.execute("local", "load", json!({"key":"proxy"}))
+                .unwrap()
+        };
+        let save = |value: &str| api.execute("local", "save", json!({"key":"proxy","value":value}));
+        assert_eq!(load(), "direct");
+        assert!(save("custom").is_err());
+        save("system").unwrap();
+        assert_eq!(load(), "system");
+        save("direct").unwrap();
+        assert_eq!(load(), "direct");
+    }
+    #[test]
     fn cached_reads_are_not_blocked_by_platform_writes() {
         let svc = api();
         let lock = svc.slots[0].serial.lock();
@@ -386,6 +446,76 @@ mod tests {
         assert!(svc.execute("ne", "account", Value::Null).unwrap().is_null())
     }
     #[test]
+    #[ignore = "Only reads a public chart twice. No account or cloud writes."]
+    fn playlist_readback_probe() {
+        let pid = 3778678;
+        let (songs, _, ids) = crate::netease::playlist_detail(pid, "")
+            .map_err(public_error)
+            .unwrap();
+        assert!(songs.len() > 5);
+        let known = songs
+            .into_iter()
+            .take(5)
+            .map(|t| (t.id, crate::provider::Track::from(t)))
+            .collect();
+        let (result, missing, after) = crate::netease::playlist_after_edit(pid, "", known)
+            .map_err(public_error)
+            .unwrap();
+        println!(
+            "Public read-back: {} IDs, {} songs, {missing} missing",
+            after.len(),
+            result.len()
+        );
+        assert_eq!(after, ids);
+        assert_eq!(
+            result
+                .iter()
+                .map(|t| t.id.parse::<i64>().unwrap())
+                .collect::<Vec<_>>(),
+            ids
+        );
+    }
+    #[test]
+    #[ignore = "Live public metadata. Uses a blank in-memory database."]
+    fn artist_probe() {
+        let svc = api();
+        for source in ["ne", "qq", "kg"] {
+            let mut artist = None;
+            for action in ["chart", "search"] {
+                let rows = svc
+                    .execute(source, action, json!({"q":"晴天"}))
+                    .map_err(public_error)
+                    .unwrap();
+                let tracks = rows.as_array().unwrap();
+                let with_id = tracks
+                    .iter()
+                    .filter(|t| t["singer"].as_str().is_some_and(|id| !id.is_empty()))
+                    .collect::<Vec<_>>();
+                println!(
+                    "{source} {action} artist IDs {}/{}",
+                    with_id.len(),
+                    tracks.len()
+                );
+                if let Some(t) = with_id.first() {
+                    artist.get_or_insert_with(|| t["singer"].clone());
+                }
+            }
+            let id = artist.expect("No artist IDs on either surface");
+            let songs = svc
+                .execute(source, "artist", json!({"id":id}))
+                .map_err(public_error)
+                .unwrap();
+            let songs = songs.as_array().unwrap();
+            println!("{source} artist tracks {}", songs.len());
+            assert!(!songs.is_empty(), "{source} artist returned no tracks");
+            let lyric = svc
+                .execute(source, "lyrics", json!({"id":songs[0]["id"]}))
+                .map_err(public_error)
+                .unwrap();
+            assert!(lyric["lrc"].is_string() && lyric.get("trans").is_some());
+        }
+    }
+    #[test]
     #[ignore = "live read-only smoke test. Uses a blank in-memory database."]
     fn quality_probe() {
         let ids = crate::netease::playlist_ids(3778678, "")
@@ -410,7 +540,7 @@ mod tests {
                         .unwrap();
                     let lyric = api
                         .execute(s, "lyrics", json!({"id":t["id"]}))
-                        .map(|v| v.as_str().map(str::len))
+                        .map(|v| v["lrc"].as_str().map(str::len))
                         .map_err(public_error);
                     let charts = api
                         .execute(s, "charts", Value::Null)

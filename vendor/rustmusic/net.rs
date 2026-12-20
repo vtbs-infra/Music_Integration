@@ -1,51 +1,23 @@
-//! Soundweave: use the Windows user's enabled manual HTTPS proxy when building pools.
+//! Soundweave: separate direct and Windows proxy connections for each destination.
 use std::time::Duration;
-use parking_lot::RwLock;
+use crate::proxy::{Client, Pool};
+use std::sync::Arc;
 
 /// 通用桌面浏览器 User-Agent（供下载/封面/通用直连请求共用，避免跨平台模块互借常量）
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-static SHARED_AGENT: RwLock<Option<ureq::Agent>> = RwLock::new(None);
-fn windows_proxy() -> Option<ureq::Proxy> {
-    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-    let key = RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings").ok()?;
-    if key.get_value::<u32,_>("ProxyEnable").ok()? == 0 { return None; }
-    let value: String = key.get_value("ProxyServer").ok()?;
-    let endpoint = if value.contains('=') {
-        value.split(';').filter_map(|v| v.split_once('='))
-            .find(|(name,_)| name.trim().eq_ignore_ascii_case("https"))?.1
-    } else { &value };
-    ureq::Proxy::new(endpoint.trim()).ok()
-}
-
-pub fn agent_builder() -> ureq::AgentBuilder {
-    let builder = ureq::AgentBuilder::new().try_proxy_from_env(true);
-    match windows_proxy() {
-        Some(proxy) => builder.proxy(proxy),
-        None => builder,
-    }
-}
-
-fn build_shared_agent() -> ureq::Agent {
-    agent_builder()
+static SHARED_AGENT: Pool = Pool::new(|| {
+    ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(20))
-        .build()
+});
+
+pub fn shared_agent() -> Arc<Client> {
+    SHARED_AGENT.client()
 }
 
-/// 进程级共享 HTTP 连接池（复用 TCP/TLS Keep-Alive，传输异常时自动重建）
-pub fn shared_agent() -> ureq::Agent {
-    if let Some(a) = SHARED_AGENT.read().as_ref() {
-        return a.clone();
-    }
-    let mut w = SHARED_AGENT.write();
-    w.get_or_insert_with(build_shared_agent).clone()
-}
-
-/// 丢弃旧连接池（网络/代理切换后下次请求重建）
 pub fn rebuild_shared_agent() {
-    *SHARED_AGENT.write() = None;
+    SHARED_AGENT.reset();
 }
 
 /// 是否传输级（网络层）错误——非 HTTP 状态码错误，重试或切路由有意义

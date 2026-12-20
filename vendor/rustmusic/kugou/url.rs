@@ -498,7 +498,7 @@ fn song_url_v5(
         let res = fetch_with_ids(q, h, tier, target_album_audio_id, target_album_id);
         if let Err(e) = &res {
             if e.starts_with("mismatched_hash:") && target_album_audio_id > 0 {
-                eprintln!("[kugou] /v5/url 返回 hash 不匹配（{e}），清除 album_audio_id 重新取链");
+                eprintln!("[kugou] 曲目标识不匹配，重新请求播放地址");
                 return fetch_with_ids(q, h, tier, 0, 0);
             }
         }
@@ -521,7 +521,7 @@ fn song_url_v5(
                 // 高阶档被拒：记下服务端错误码（回退提示用），沿阶梯继续回落
                 if matches!(*tier, "Hi-Res" | "蝰蛇超清" | "蝰蛇全景声" | "蝰蛇母带") {
                     let brief = e.split(" resp=").next().unwrap_or(&e).to_string();
-                    eprintln!("[kugou] {tier} 取链失败（quality={q}）：{brief}");
+                    eprintln!("[kugou] {tier} 取链失败，尝试其他音质");
                     set_last_hires_error(Some(brief));
                 }
                 // errcode 20028 = SSA 风控：重新注册设备后重试一次本档

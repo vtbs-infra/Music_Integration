@@ -40,19 +40,62 @@ export function distinct(rows) {
   })
 }
 
+const timestamps = /\[(\d+):(\d{1,2})(?:[.:](\d+))?\]/g
+function lyricText(raw) {
+  return String(raw || '')
+    .replace(/^\uFEFF/, '')
+    .replace(
+      /\[(?:ti|ar|al|by|offset|re|ve|length|id|hash|sign|qq|la|language|kana|tool|total):[^\]\r\n]*\]/gi,
+      '',
+    )
+    .replace(/^\s*\{["']t["']:.*\}\s*$/gm, '')
+    .trim()
+}
 export function parseLyrics(raw) {
   const lines = []
   const offset = Number(raw?.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0)
-  for (const line of (raw || '').split(/\r?\n/)) {
-    const tags = /\[(\d+):(\d{1,2})(?:[.:](\d+))?\]/g
-    const text = line.replace(tags, '').trim()
+  for (const line of lyricText(raw).split(/\r?\n/)) {
+    const text = line.replace(timestamps, '').trim()
     if (!text) continue
-    for (const [, minutes, seconds, fraction] of line.matchAll(tags)) {
+    for (const [, minutes, seconds, fraction] of line.matchAll(timestamps)) {
       const time = +minutes * 60 + +seconds + Number('0.' + (fraction || 0)) - offset / 1000
       lines.push({ time: Math.max(0, time), text })
     }
   }
   return lines.sort((a, b) => a.time - b.time)
+}
+
+// Align by time instead of row number. Platforms can omit instrumental lines or credits.
+export function lyricView(value) {
+  const { lrc, trans } = typeof value === 'string' ? { lrc: value } : value || {}
+  const lines = parseLyrics(lrc),
+    translated = parseLyrics(trans)
+  if (!lines.length) {
+    const original = lyricText(lrc).replace(timestamps, '').trim()
+    if (!original && translated.length) return { lines: translated, text: '' }
+    const plain = [
+      ...new Set([original, lyricText(trans).replace(timestamps, '').trim()].filter(Boolean)),
+    ]
+    return { lines: [], text: plain.join('\n\n') }
+  }
+  let cursor = 0
+  for (const translation of translated) {
+    while (
+      cursor + 1 < lines.length &&
+      Math.abs(lines[cursor + 1].time - translation.time) <=
+        Math.abs(lines[cursor].time - translation.time)
+    )
+      cursor++
+    const line = lines[cursor]
+    if (
+      Math.abs(line.time - translation.time) <= 0.35 &&
+      line.text !== translation.text &&
+      !line.translation &&
+      translation.text !== '//'
+    )
+      line.translation = translation.text
+  }
+  return { lines, text: translated.length ? '' : lyricText(trans).replace(timestamps, '').trim() }
 }
 
 export function filterTracks(rows, { filter = '', order = '', free = false }) {
@@ -68,6 +111,22 @@ export function filterTracks(rows, { filter = '', order = '', free = false }) {
 
 // Store only catalog metadata. No account fields, signed playback URLs or arbitrary file URLs.
 export function trackData(t) {
+  if (typeof t === 'string' && /^soundweave:\/\/local\/[a-f0-9]{16}$/.test(t))
+    t = { source: 'local', id: t.slice(-16) }
+  if (t?.source === 'local') {
+    if (typeof t.id !== 'string' || !/^[a-f0-9]{16}$/.test(t.id)) return null
+    return {
+      source: 'local',
+      id: t.id,
+      title: String(t.title || '本地歌曲').slice(0, 500),
+      artist: String(t.artist || '未知歌手').slice(0, 500),
+      album: String(t.album || '').slice(0, 500),
+      ms: Number.isSafeInteger(t.ms) ? t.ms : 0,
+      hasCover: t.hasCover === true,
+      format: String(t.format || '').slice(0, 16),
+      kbps: Number.isSafeInteger(t.kbps) ? t.kbps : 0,
+    }
+  }
   if (!t || !['ne', 'qq', 'kg'].includes(t.source) || !/^[\w-]{1,128}$/.test(String(t.id ?? '')))
     return null
   const row = { source: t.source, id: String(t.id), vip: t.vip === true, cover: safeImage(t.cover, 500) }
@@ -80,16 +139,25 @@ export function trackData(t) {
 
 export function encodeList(name, rows, format) {
   const songs = rows.map(trackData).filter(Boolean)
-  if (format === 'json') return JSON.stringify({ name, songs }, null, 2)
+  if (format === 'json')
+    return JSON.stringify(
+      { name, songs: songs.map((t) => (t.source === 'local' ? 'soundweave://local/' + t.id : t)) },
+      null,
+      2,
+    )
   const clean = (s) => s.replace(/[\r\n]/g, ' ')
   return [
     '#EXTM3U',
     '#PLAYLIST:' + clean(name),
-    ...songs.flatMap((t) => [
-      `#EXTINF:${Math.round(t.ms / 1000)},${clean(t.artist)} - ${clean(t.title)}`,
-      '#SOUNDWEAVE:' + JSON.stringify(t),
-      `soundweave://${t.source}/${t.id}`,
-    ]),
+    ...songs.flatMap((t) =>
+      t.source === 'local'
+        ? ['soundweave://local/' + t.id]
+        : [
+            `#EXTINF:${Math.round(t.ms / 1000)},${clean(t.artist)} - ${clean(t.title)}`,
+            '#SOUNDWEAVE:' + JSON.stringify(t),
+            `soundweave://${t.source}/${t.id}`,
+          ],
+    ),
   ].join('\r\n')
 }
 export function decodeList(raw, filename) {
@@ -116,7 +184,7 @@ export function decodeList(raw, filename) {
         title = parts.join(' - ')
       }
       if (line.startsWith('#') || !line.trim()) continue
-      const match = line.match(/^soundweave:\/\/(ne|qq|kg)\/([\w-]+)$/)
+      const match = line.match(/^soundweave:\/\/(ne|qq|kg|local)\/([\w-]+)$/)
       if (!match) throw Error('仅支持含音桥曲目标识的 M3U，无法直接播放外部链接或本地路径')
       songs.push({
         ...row,

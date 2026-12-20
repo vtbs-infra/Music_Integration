@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>音桥 · 桌面歌词</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+        color: var(--ink, #fff);
+        font:
+          14px 'Microsoft YaHei UI',
+          sans-serif;
+        text-align: center;
+        user-select: none;
+      }
+      main {
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 16px 10px;
+        border-radius: 14px;
+        transition: background 0.16s ease;
+      }
+      body:not(.locked) main:hover {
+        background: rgba(14, 25, 29, 0.72);
+        cursor: move;
+      }
+      nav {
+        position: absolute;
+        top: 5px;
+        display: flex;
+        gap: 3px;
+        background: rgba(17, 29, 35, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 3px 7px;
+        border-radius: 20px;
+        opacity: 0;
+        transform: translateY(-4px);
+        pointer-events: none;
+        transition:
+          opacity 0.16s ease,
+          transform 0.16s ease;
+        align-items: center;
+        cursor: default;
+      }
+      body:not(.locked) main:hover nav,
+      body:not(.locked) nav:focus-within {
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+      }
+      button {
+        color: white;
+        background: transparent;
+        border: 0;
+        border-radius: 13px;
+        padding: 5px 9px;
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        font:
+          13px 'Microsoft YaHei UI',
+          sans-serif;
+      }
+      button:hover,
+      button.active {
+        background: #14866d;
+      }
+      #color {
+        width: 22px;
+        height: 21px;
+        border: 0;
+        background: none;
+        cursor: pointer;
+      }
+      b,
+      small {
+        display: block;
+        -webkit-text-stroke: 1px rgba(0, 0, 0, 0.5);
+        paint-order: stroke fill;
+        text-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.85),
+          0 2px 10px rgba(0, 0, 0, 0.55);
+        overflow-wrap: anywhere;
+        line-height: 1.28;
+      }
+      b {
+        font-size: var(--size, 33px);
+      }
+      small {
+        font-weight: 600;
+        font-size: calc(var(--size, 33px) * 0.72);
+        color: #fff;
+      }
+    </style>
+    <script type="module" src="lyrics.js"></script>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <button data-act="drag" title="拖动窗口">⠿</button>
+        <button data-act="prev" title="上一首"></button
+        ><button data-act="play" title="播放或暂停"></button
+        ><button data-act="next" title="下一首"></button> <button data-act="smaller">A−</button
+        ><button data-act="larger">A+</button><input type="color" id="color" title="歌词颜色" />
+        <button data-act="lang">双语</button
+        ><button data-act="lock" title="锁定后鼠标穿透，可在主窗口或托盘解锁">锁定</button
+        ><button data-act="hide" title="关闭歌词"></button>
+      </nav>
+      <b>音桥</b><small></small>
+    </main>
+  </body>
+</html>

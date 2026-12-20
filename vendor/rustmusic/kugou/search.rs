@@ -1,3 +1,4 @@
+// Soundweave: retain artist IDs and supplement them on exact track matches.
 //! 搜索与音质 hash 增强（mobiles 主搜索 + songsearch 元数据增强）。
 
 use super::*;
@@ -425,6 +426,9 @@ fn enrich_from_songsearch(songs: &mut [KgSong], keyword: &str, page: i64) {
                 .unwrap_or("")
                 .to_lowercase()
         };
+        if s.singer_id.is_empty() {
+            s.singer_id = singer_id(t);
+        }
         if s.hq_hash.is_empty() {
             s.hq_hash = get_str("HQFileHash");
         }
@@ -464,6 +468,7 @@ fn search_fallback(keyword: &str, page: i64) -> Result<Vec<KgSong>, String> {
                 continue;
             }
             out.push(KgSong {
+                singer_id: singer_id(t),
                 id: hash.to_string(),
                 name,
                 singer: t
@@ -813,6 +818,7 @@ pub fn search_typed(
                             .to_lowercase()
                     };
                     let song = KgSong {
+                        singer_id: singer_id(&t),
                         id: hash.to_lowercase(),
                         name: crate::models::clean_lyric_snippet(name),
                         singer: crate::models::clean_lyric_snippet(

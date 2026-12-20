@@ -375,6 +375,10 @@ pub fn singer_tracks(singer_mid: &str, page: i64) -> Result<QqCollectionDetail, 
 
 /// 专辑歌曲列表（QQ 音乐 `music.musichallAlbum.AlbumSongList.GetAlbumSongList`，匿名可用）
 pub fn album_tracks(album_mid: &str) -> Result<QqCollectionDetail, String> {
+    album_page(album_mid, 1)
+}
+
+pub fn album_page(album_mid: &str, page: i64) -> Result<QqCollectionDetail, String> {
     let album_mid = album_mid.trim();
     if album_mid.is_empty() {
         return Err(crate::i18n::pick("专辑标识为空", "Empty album ID").into());
@@ -386,7 +390,7 @@ pub fn album_tracks(album_mid: &str) -> Result<QqCollectionDetail, String> {
             "method": "GetAlbumSongList",
             "param": {
                 "albumMid": album_mid,
-                "begin": 0,
+                "begin": (page.max(1) - 1) * 100,
                 "num": 100,
                 "order": 2
             }
@@ -419,7 +423,7 @@ pub fn album_tracks(album_mid: &str) -> Result<QqCollectionDetail, String> {
         } else {
             first_singer
         },
-        has_more: false,
+        has_more: list.len() >= 100,
         songs,
     })
 }

@@ -1,3 +1,4 @@
+// Soundweave: retain artist IDs on chart, playlist and collection tracks.
 //! 排行榜、歌单广场与歌单详情（匿名）。
 
 use super::*;
@@ -104,6 +105,7 @@ fn song_from_kmr(t: &serde_json::Value) -> Option<KgSong> {
         240,
     );
     Some(KgSong {
+        singer_id: singer_id(t),
         id: hash,
         name,
         singer: t
@@ -466,6 +468,7 @@ fn song_from_playlist(t: &serde_json::Value) -> Option<KgSong> {
         })
         .unwrap_or(0);
     Some(KgSong {
+        singer_id: singer_id(t),
         id: hash.to_string(),
         name,
         singer,
@@ -573,6 +576,7 @@ fn song_from_v3_list(t: &serde_json::Value) -> Option<KgSong> {
             .to_lowercase()
     };
     Some(KgSong {
+        singer_id: singer_id(t),
         id: hash.to_lowercase(),
         name,
         singer,

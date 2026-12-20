@@ -1,4 +1,4 @@
-// Soundweave changes: omitted upstream tests, line lyrics only.
+// Soundweave changes: omitted upstream tests, line lyrics only, primary artist IDs.
 //! 酷狗音乐接口客户端（搜索 / 播放链接 / KRC 逐字歌词 / 排行榜 / 歌单广场 / 扫码登录）
 //!
 //! 匿名访问其公共接口：免费曲目直接返回可播直链；付费/VIP 曲目需用户
@@ -269,7 +269,60 @@ fn gateway_ex(
     Ok(v)
 }
 
+// Search, playlists and charts use different names and shapes for artist IDs.
+fn singer_id(t: &serde_json::Value) -> String {
+    [
+        "/authors/0/author_id",
+        "/singerinfo/0/author_id",
+        "/singerinfo/0/id",
+        "/singerinfo/0/singer_id",
+        "/singerid",
+        "/singer_id",
+        "/author_id",
+        "/SingerId",
+        "/SingerID",
+        "/AuthorId",
+    ]
+    .iter()
+    .filter_map(|path| {
+        let v = t.pointer(path)?;
+        let first = v.get(0).unwrap_or(v);
+        first.as_i64().or_else(|| first.as_str()?.trim().parse().ok())
+    })
+    .find(|n| *n > 0)
+    .map(|n| n.to_string())
+    .unwrap_or_default()
+}
+
+#[cfg(test)]
+#[test]
+fn singer_id_supports_search_playlist_and_chart_rows() {
+    use serde_json::json;
+    for row in [
+        json!({"singerid":"73"}),
+        json!({"singerinfo":[{"author_id":73}]}),
+        json!({"SingerId":[73,42]}),
+        json!({"authors":[{"author_id":"73"}]}),
+    ] {
+        assert_eq!(singer_id(&row), "73");
+    }
+    assert!(singer_id(&json!({"singerid":0})).is_empty());
+}
+
 // ---------- 数据模型 ----------
+
+pub fn track_detail(hash:&str)->Result<KgSong,String>{
+    if hash.len()!=32 || !hash.bytes().all(|b|b.is_ascii_hexdigit()){return Err("需要带歌曲哈希的酷狗分享链接".into())}
+    let v=get_json(&format!("https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash={hash}"),"https://m.kugou.com/",UA,"酷狗歌曲信息")?;
+    let text=|k:&str|v[k].as_str().unwrap_or_default().trim().to_owned();
+    let mut name=text("songName");
+    if name.is_empty(){name=text("fileName")}
+    if name.is_empty(){return Err("未找到酷狗歌曲".into())}
+    Ok(KgSong{id:hash.to_ascii_lowercase(),name,singer:text("singerName"),singer_id:singer_id(&v),
+        album:text("albumName"),duration_ms:json_num(v.get("timeLength"))*1000,cover:text("imgUrl").replace("{size}","240"),
+        vip:json_num(v.get("privilege"))>0 || json_num(v.get("isFreePart"))>0,album_audio_id:json_num(v.get("albumAudioId")),
+        album_id:json_num(v.get("albumId")),hq_hash:text("320hash"),sq_hash:text("sqhash"),super_hash:String::new()})
+}
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -278,6 +331,7 @@ pub struct KgSong {
     pub id: String,
     pub name: String,
     pub singer: String,
+    pub singer_id: String,
     pub album: String,
     pub duration_ms: u64,
     pub cover: String,

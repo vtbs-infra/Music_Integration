@@ -1,4 +1,4 @@
-// Soundweave changes: playlist flags.
+// Soundweave changes: playlist flags and primary artist IDs.
 //! 用户歌单（需登录）。
 
 use super::url::*;
@@ -129,6 +129,7 @@ pub(super) fn song_from_diss_json(t: &serde_json::Value) -> Option<QqSong> {
         .unwrap_or("")
         .to_string();
     Some(QqSong {
+        singer_mid: singer_mid(t),
         id: mid.to_string(),
         song_id: t
             .get("songid")

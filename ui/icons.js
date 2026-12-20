@@ -1,4 +1,11 @@
 const paths = {
+  lyric:
+    '<rect x="3" y="3" width="18" height="18" rx="4.5"/><text x="12" y="16.1" text-anchor="middle" fill="currentColor" stroke="none" font-size="11.5" font-weight="650" font-family="Microsoft YaHei UI, Segoe UI, sans-serif">词</text>',
+  local:
+    '<path d="M3 19V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z M14 15v-5l3 1"/><ellipse cx="12" cy="15.5" rx="2" ry="1.5"/>',
+  effects:
+    '<path d="M5 3v3m0 4v11m7-18v11m0 4v3m7-18v5m0 4v9"/><circle cx="5" cy="8" r="2"/><circle cx="12" cy="16" r="2"/><circle cx="19" cy="10" r="2"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
   home: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2.6 5.4L8 16l2.6-5.4z"/>',
   library: '<path d="M4 4v16M9 4v16m5-15 5 14"/>',
   heart:
@@ -28,7 +35,8 @@ const paths = {
   close: '<path d="m6 6 12 12m0-12L6 18"/>',
   check: '<path d="m4 12 5 5L20 6"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6Z"/>',
-  equal: '<path d="M4 9v6m5-10v14m5-11v8m5-10v12" stroke-width="2.6"/>',
+  equal:
+    '<g class="eqBars" stroke-width="2.6"><path d="M4 9v6"/><path d="M9 5v14"/><path d="M14 8v8"/><path d="M19 6v12"/></g>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M6 12a6 6 0 0 1 6-6m0 12a6 6 0 0 0 6-6"/>',
   add: '<path d="M3 5h16M3 11h9M3 17h6m8-5v9m-4.5-4.5h9"/>',

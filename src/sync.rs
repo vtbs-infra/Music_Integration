@@ -142,6 +142,24 @@ fn check(original: &Snapshot, live: &[i64], draft: &Edit) -> Result<bool> {
     }
     Ok(true)
 }
+fn read_back(id: &str, a: &Session, before: Snapshot) -> Result<provider::Playlist> {
+    if before.ids.len() < 1000 || !(0..=300).contains(&qq_time().saturating_sub(before.time)) {
+        return provider::songs("ne", id, a);
+    }
+    let cached = before
+        .songs
+        .into_iter()
+        .filter(|song| song.source == "ne")
+        .filter_map(|song| Some((number(&song.id).ok()?, song)))
+        .collect();
+    let (songs, missing, ids) = netease::playlist_after_edit(number(id)?, &a.secret, cached)?;
+    Ok(provider::Playlist {
+        songs,
+        missing,
+        ids,
+    })
+}
+
 pub fn apply(c: &Mutex<Connection>, a: &Session, id: &str, draft: Edit) -> Result<Value> {
     if draft.uid != a.uid {
         return Err("账号已切换，请刷新后再试".into());
@@ -167,7 +185,7 @@ pub fn apply(c: &Mutex<Connection>, a: &Session, id: &str, draft: Edit) -> Resul
         } else {
             netease::edits::change(pid, sid, draft.add, &a.secret)
         };
-        let after = provider::songs("ne", id, a)
+        let after = read_back(id, a, before)
             .map_err(|_| "未能回读云端，结果未知，请先刷新，避免重复提交")?;
         if after.ids.contains(&sid) != draft.add {
             return Err(outcome
@@ -176,7 +194,7 @@ pub fn apply(c: &Mutex<Connection>, a: &Session, id: &str, draft: Edit) -> Resul
         }
         after
     } else {
-        provider::songs("ne", id, a)?
+        read_back(id, a, before)?
     };
     let snapshot = persist(c, "ne", a, id, rows, None)?;
     Ok(json!({"changed":changed,"snapshot":snapshot}))
@@ -209,6 +227,15 @@ mod tests {
         let b = base();
         assert!(check(&b, &[9, 1], &op(&b, "3", true)).unwrap());
         assert!(!check(&b, &[1, 2, 3], &op(&b, "3", true)).unwrap());
+    }
+    #[test]
+    fn unavailable_rows_do_not_block_edits_or_hide_concurrent_changes() {
+        let mut b = base();
+        b.ids = vec![1, 2];
+        b.missing = 1;
+        assert!(check(&b, &[1, 2], &op(&b, "3", true)).unwrap());
+        assert!(check(&b, &[1, 2], &op(&b, "1", false)).unwrap());
+        assert!(check(&b, &[1, 9, 2], &op(&b, "1", false)).is_err());
     }
     #[test]
     fn stale_delete_requires_confirmation() {

@@ -21,8 +21,10 @@ pub use models::{
     NetTypedSearchResult,
 };
 pub use playlists::{
-    like, like_list, playlist_tracks, playlist_detail, playlist_ids, playlist_tracks_cached, resolve_uid, user_playlists,
+    public_playlist, track_detail,
+    like, like_list, playlist_after_edit, playlist_detail, playlist_ids, playlist_tracks,
+    playlist_tracks_cached, resolve_uid, user_playlists,
 };
-pub use search::{album_tracks, artist_tracks, search, search_suggest, search_typed};
+pub use search::{album_tracks, artist_page, artist_tracks, search, search_suggest, search_typed};
 pub use url::song_url;
 

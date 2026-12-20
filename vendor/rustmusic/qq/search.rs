@@ -1,8 +1,21 @@
+// Soundweave: retain the primary artist MID for navigation.
 //! 搜索（匿名可用）。
 
 use super::*;
 
 // ---------- 搜索（匿名可用） ----------
+
+#[cfg(test)]
+#[test]
+fn primary_singer_mid_survives_provider_conversion() {
+    let row = serde_json::json!({
+        "mid":"track", "name":"A", "singer":[{"name":"B","mid":"first"},{"mid":"other"}]
+    });
+    let track = crate::provider::Track::from(song_from_search_json(&row).unwrap());
+    assert_eq!(track.singer, "first");
+    let playlist = crate::provider::Track::from(super::playlists::song_from_diss_json(&row).unwrap());
+    assert_eq!(playlist.singer, "first");
+}
 
 /// 从搜索条目解析 QqSong（新旧通道字段兼容：
 /// 新=mid/name/singer/album.mid、旧=songmid/songname/albummid）
@@ -26,6 +39,7 @@ fn song_from_search_json(s: &serde_json::Value) -> Option<QqSong> {
         })
         .unwrap_or_default();
     Some(QqSong {
+        singer_mid: singer_mid(s),
         id: id.to_string(),
         song_id: s
             .get("songid")
@@ -261,6 +275,7 @@ fn smartbox_songs(keyword: &str) -> Vec<QqSong> {
                 })
                 .unwrap_or(0);
             Some(QqSong {
+                singer_mid: singer_mid(s),
                 id: mid.to_string(),
                 song_id,
                 name: name.to_string(),

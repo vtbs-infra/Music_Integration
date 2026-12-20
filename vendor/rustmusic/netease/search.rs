@@ -595,6 +595,24 @@ pub fn search_typed(
     Ok(empty)
 }
 
+/// Soundweave: page the public artist catalogue when available.
+pub fn artist_page(id: i64, page: i64) -> Result<(Vec<NetSong>, bool), String> {
+    let offset = (page.max(1) - 1) * 50;
+    let request = serde_json::json!({
+        "id":id, "limit":50, "offset":offset, "order":"hot",
+        "work_type":1, "private_cloud":true, "csrf_token":""
+    });
+    let data = weapi_post("/weapi/v1/artist/songs", &request.to_string(), None)?;
+    let items = data["songs"].as_array().ok_or("歌手曲目暂时不可用")?;
+    let more = data["more"].as_bool().unwrap_or_else(|| {
+        data["total"].as_i64().map_or(items.len() == 50, |n| offset + (items.len() as i64) < n)
+    });
+    let mut songs: Vec<_> = items.iter().filter_map(|v| serde_json::from_value::<NetSong>(v.clone()).ok())
+        .map(normalize_net_song).collect();
+    enrich_covers(&mut songs, None);
+    Ok((songs, more))
+}
+
 /// 歌手热门歌曲（网易云 `/weapi/v1/artist/{id}`，返回前 50 首热门曲目）
 pub fn artist_tracks(artist_id: i64, music_u: Option<&str>) -> Result<NetCollectionDetail, String> {
     let path = format!("/weapi/v1/artist/{artist_id}");
