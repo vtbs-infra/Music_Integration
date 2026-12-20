@@ -3,5 +3,6 @@
 /gen/
 /dist/
 /.checks/
+/.local/
 *.sqlite*
 *.log
