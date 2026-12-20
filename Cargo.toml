@@ -3,6 +3,8 @@ name = "soundweave"
 version = "0.1.0"
 edition = "2021"
 description = "音桥 · Windows 三平台聚合音乐播放器"
+license-file = "LICENSE.md"
+repository = "https://github.com/vtbs-infra/Music_Integration"
 
 [features]
 default = ["custom-protocol"]

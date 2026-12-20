@@ -52,7 +52,9 @@ cargo build --release --locked
 
 遇到问题时，请在 [GitHub Issues](https://github.com/vtbs-infra/Music_Integration/issues) 写明音桥版本、Windows 版本、音乐平台和复现步骤。请勿上传登录二维码、Cookie、令牌或本地数据库。
 
-## 致谢
+## 许可证与致谢
+
+音桥的原创代码采用 [Parity Public License 7.0.0](LICENSE.md)。贡献者为 QingKong Isaac 和 Fox-yun。
 
 音桥基于 Rust、Tauri 2 和 SQLite 构建。音乐平台适配器使用并修改了 [RustMusic](https://github.com/LingyunStudio/RustMusic/tree/94627ec362cae1f1912e72ccf9a597fad02f9da4/src-tauri/src) 的部分代码，版权归 LingyunStudio 所有，按 [Apache License 2.0](vendor/rustmusic/LICENSE) 使用。
 

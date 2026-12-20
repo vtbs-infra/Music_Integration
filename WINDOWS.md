@@ -71,6 +71,10 @@
 
 平台请求支持 Windows 手动 HTTP 代理。切换代理后可退出并重新打开音桥。预缓冲由 WebView2 管理，无法用于离线播放。
 
+## 许可证
+
+[音桥的原创代码](https://github.com/vtbs-infra/Music_Integration)采用 [Parity Public License 7.0.0](LICENSE.md)。便携包中的 `LICENSE-RustMusic.txt` 和 `THIRD-PARTY-NOTICES.txt` 收录了 RustMusic 和其他第三方组件的许可信息。
+
 ## 问题反馈
 
 请在 [GitHub Issues](https://github.com/vtbs-infra/Music_Integration/issues) 提供音桥版本、Windows 版本、音乐平台、操作步骤和错误提示。分享截图前请遮挡账号与二维码。
