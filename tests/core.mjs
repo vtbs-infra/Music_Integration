@@ -11,6 +11,47 @@ import {
   decodeList,
   filterTracks,
 } from '../ui/core.js'
+import { TrackSelection, editLocalLists } from '../ui/selection.js'
+
+test('selected rows follow sorting, forget hidden tracks and distinguish identical IDs from different sources', () => {
+  const rows = ['ne', 'qq', 'kg'].map((source) => ({ source, id: '1' }))
+  const pick = new TrackSelection()
+  pick.toggle(rows, 2, true, false)
+  pick.toggle(rows, 0, true, true)
+  assert.deepEqual(pick.selected(rows), rows)
+  pick.reconcile(rows.slice(0, 2))
+  assert.deepEqual(pick.selected([...rows].reverse()), [rows[1], rows[0]])
+  pick.invert(rows)
+  assert.deepEqual(pick.selected(rows), [rows[2]])
+  pick.all(rows, false)
+  pick.toggle(rows, 1, true, true)
+  assert.deepEqual(pick.selected(rows), [rows[1]])
+  pick.reconcile([])
+  assert.equal(pick.keys.size, 0)
+})
+
+test('one playlist update can move a selection without modifying the source objects or duplicating the target', () => {
+  const [a, b, c] = ['ne', 'qq', 'kg'].map((source) => ({ source, id: '1' }))
+  const before = [
+    { id: 'a', songs: [a, b, c] },
+    { id: 'b', songs: [b] },
+    { id: 'c', songs: [] },
+  ]
+  const { lists, added } = editLocalLists(before, [c, b], { from: 'a', to: 'b' })
+  assert.equal(added, 1)
+  assert.deepEqual(
+    lists.map((l) => l.songs),
+    [[a], [b, c], []],
+  )
+  assert.deepEqual(
+    before.map((l) => l.songs),
+    [[a, b, c], [b], []],
+  )
+  assert.equal(lists[2], before[2])
+  assert.throws(() => editLocalLists(before, [a], { from: 'a', to: 'a' }), /另一张/)
+  assert.throws(() => editLocalLists(before, [a], { from: 'a', to: 'missing' }), /不存在/)
+  assert.throws(() => editLocalLists(lists, [b], { from: 'a', to: 'b' }), /变化/)
+})
 test('IDs are scoped to each provider', () => {
   const a = { id: '1', source: 'ne' },
     b = { id: '1', source: 'qq' }

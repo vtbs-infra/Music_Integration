@@ -9,7 +9,7 @@
   </head>
   <body>
     <aside>
-      <div class="brand">
+      <div class="brand" data-tauri-drag-region>
         <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true">
           <rect width="40" height="40" rx="12" fill="#0b7963" />
           <path
@@ -25,7 +25,7 @@
       <button class="side link" data-act="status" id="report"></button>
     </aside>
     <div class="workspace">
-      <header>
+      <header data-tauri-drag-region>
         <button class="icon" data-act="back" id="back" title="后退" aria-label="后退"></button>
         <form id="find">
           <span id="glass"></span
@@ -38,8 +38,13 @@
             placeholder="搜索音乐或粘贴链接"
           /><kbd>Ctrl K</kbd>
         </form>
-        <div class="fill"></div>
+        <div class="fill" data-tauri-drag-region></div>
         <button class="btn alt" data-act="refresh" id="refresh"></button>
+        <div class="windowButtons" role="group" aria-label="窗口控制">
+          <button id="minimize" title="最小化" aria-label="最小化"></button>
+          <button id="maximize" title="最大化" aria-label="最大化"></button>
+          <button id="closeWindow" title="关闭" aria-label="关闭"></button>
+        </div>
         <div id="suggestions" hidden></div>
       </header>
       <main tabindex="-1"><div id="content"></div></main>
@@ -91,7 +96,13 @@
         <span class="audioSep" aria-hidden="true"></span>
         <button class="icon" id="volumeIcon" data-act="mute" title="静音"></button>
         <input type="range" min="0" max="100" value="60" id="volume" aria-label="音量" />
-        <button class="icon" id="queue" data-act="queueDrawer" title="播放队列" aria-label="播放队列"></button>
+        <button
+          class="icon"
+          id="queue"
+          data-act="queueDrawer"
+          title="播放队列"
+          aria-label="播放队列"
+        ></button>
       </section>
     </footer>
     <input type="file" id="importFile" hidden accept=".json,.m3u,.m3u8" />

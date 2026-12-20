@@ -33,7 +33,7 @@ async function main() {
         cover: '',
       })
       const snap = () => ({
-        revision: 'abc',
+        revision: 'rev-' + (window.revision || 0),
         songs: JSON.parse(localStorage.list),
         time: Math.round(Date.now() / 1000),
         plus: 1,
@@ -67,7 +67,18 @@ async function main() {
         localStorage.volume = '3.7'
         localStorage.fixture = '1'
       }
+      let maximized = false
       window.__TAURI__ = {
+        window: {
+          getCurrentWindow: () => ({
+            isMaximized: async () => maximized,
+            toggleMaximize: async () => {
+              maximized = !maximized
+            },
+            minimize: async () => window.calls.push('minimize'),
+            close: async () => window.calls.push('closeWindow'),
+          }),
+        },
         event: {
           listen: async (event, fn) => {
             ;(events[event] ??= []).push(fn)
@@ -180,6 +191,7 @@ async function main() {
               case 'load':
                 return JSON.parse(localStorage.getItem('db-' + args.key) || 'null')
               case 'save':
+                if (window.failSave === args.key) throw '保存失败'
                 if (window.delayWrites) await new Promise((r) => setTimeout(r, 40))
                 localStorage.setItem('db-' + args.key, JSON.stringify(args.value))
                 return
@@ -269,9 +281,16 @@ async function main() {
                   throw Error('invalid account or playlist')
                 let list = snap().songs
                 const { song, add } = args.edit
-                if (window.conflict) throw '云端歌单已变更，已暂停移除。请刷新并重新确认'
+                if (args.edit.revision !== snap().revision) throw '无效的歌单版本'
+                if (window.holdEdit)
+                  await new Promise((resolve) => {
+                    window.releaseEdit = resolve
+                  })
+                if (window.conflict || window.failSong === song)
+                  throw '云端歌单已变更，已暂停移除。请刷新并重新确认'
                 if (add) list.push(track(s, Number(song)))
                 else list = list.filter((t) => t.id !== song)
+                window.revision = (window.revision || 0) + 1
                 localStorage.list = JSON.stringify(list)
                 return { changed: true, snapshot: snap() }
               }
@@ -304,6 +323,19 @@ async function main() {
     assert.equal(await page.locator('header #refresh').isVisible(), true)
     assert.equal(await page.locator('aside [data-act="account"]').count(), 3)
     assert.equal(await page.locator('.hero [data-act="login"]').isVisible(), true)
+    assert.equal(await page.locator('header [data-tauri-drag-region]').count(), 1)
+    assert.equal(
+      await page.locator('header button[data-tauri-drag-region], #find[data-tauri-drag-region]').count(),
+      0,
+    )
+    await click('#maximize')
+    assert.equal(await page.getAttribute('#maximize', 'title'), '还原')
+    await click('#maximize')
+    assert.equal(await page.getAttribute('#maximize', 'title'), '最大化')
+    await click('#minimize')
+    await click('#closeWindow')
+    assert.equal(await calls('minimize'), 1)
+    assert.equal(await calls('closeWindow'), 1)
     await ss('wide')
     await page.setViewportSize({ width: 850, height: 610 })
     await ss('compact')
@@ -625,6 +657,16 @@ async function main() {
     assert.match(await page.locator('.notice').innerText(), /1 首下架/)
     assert.doesNotMatch(await page.locator('#content').innerText(), /新增 0/)
     await assertSingleToolbar()
+    await button('manage')
+    assert.equal(await page.locator('[data-act=removePicked]').count(), 0)
+    await click('.pickRow .title')
+    await button('morePicked')
+    await button('batch')
+    await button('batchList')
+    await wait('.batchRow')
+    assert.equal(await page.locator('.batchRow').count(), 1)
+    await button('close')
+    await button('donePicking')
     await button('batch')
     await button('batchList')
     await wait('.batchRow')
@@ -876,9 +918,10 @@ async function main() {
     })
     await page.waitForFunction(() => !!window.finishedExit)
     assert.deepEqual(await page.evaluate(() => window.finishedExit), { time: 2.7, band: 5.5 })
+    await require('./batch.cjs')({ page, click, button, wait, calls, ss })
     assert.deepEqual(errs, [])
     console.log(
-      'UI fixture PASS | QR / cancel / restore / aggregated search / favorite / add / conflict / remove / match / logout / seek / retry cap / history / queue / local lists / import-export / pagination / batch opt-in / rescan / artist navigation / proxy / lyrics / dark UI / loop / manual errors / portable updates',
+      'UI fixture PASS | QR / cancel / restore / aggregated search / favorite / add / conflict / remove / match / logout / seek / retry cap / history / queue / local lists / import-export / pagination / batch opt-in / rescan / artist navigation / proxy / lyrics / dark UI / loop / manual errors / portable updates / title bar / bulk playlist management',
     )
   } finally {
     await browser.close()

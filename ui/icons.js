@@ -1,4 +1,9 @@
 const paths = {
+  minimize: '<path d="M4 12h16"/>',
+  maximize: '<rect x="4" y="4" width="16" height="16" rx="1"/>',
+  restore: '<rect x="4" y="8" width="12" height="12" rx="1"/><path d="M8 8V4h12v12h-4"/>',
+  manage: '<path d="m3 6 2 2 4-5M12 6h9M3 13l2 2 4-5M12 13h9M4 20h17"/>',
+  more: '<path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3.5"/>',
   lyric:
     '<rect x="3" y="3" width="18" height="18" rx="4.5"/><text x="12" y="16.1" text-anchor="middle" fill="currentColor" stroke="none" font-size="11.5" font-weight="650" font-family="Microsoft YaHei UI, Segoe UI, sans-serif">词</text>',
   local:

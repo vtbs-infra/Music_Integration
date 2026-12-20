@@ -24,6 +24,7 @@
   --warning-bg: #fff5dd;
   --warning-border: #e4c693;
   --sidebar: 207px;
+  --header: 80px;
   --footer: 91px;
   --gap: 34px;
 }
@@ -198,7 +199,7 @@ aside {
   color: #65746e;
 }
 header {
-  height: 80px;
+  height: var(--header);
   flex-shrink: 0;
   padding: 0 var(--gap);
   display: flex;
@@ -214,6 +215,36 @@ header {
 .icon:not(:disabled):hover {
   background: #eaf2ef;
   color: var(--brand);
+}
+.brand > * {
+  pointer-events: none;
+}
+header .fill {
+  align-self: stretch;
+}
+.windowButtons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: calc(12px - var(--gap));
+}
+.windowButtons::before {
+  content: '';
+  height: 20px;
+  margin: 0 7px 0 3px;
+  border-left: 1px solid var(--control-border);
+}
+.windowButtons button {
+  width: 40px;
+  height: 34px;
+  border-radius: 8px;
+}
+.windowButtons button:hover {
+  background: var(--wash);
+}
+#closeWindow:hover {
+  color: white;
+  background: #c42b36;
 }
 #back {
   margin-left: -9px;
@@ -483,7 +514,6 @@ h2 {
 }
 .songrow:hover {
   background: #f7faf8;
-  border-radius: 10px;
 }
 .songrow.current {
   color: var(--brand);
@@ -1264,6 +1294,85 @@ input[type='checkbox'] {
 #filterCount {
   color: var(--gray);
 }
+.pickHint {
+  color: var(--gray);
+  font-size: 12px;
+  white-space: nowrap;
+}
+#pickBar,
+#pickBar label,
+.pickActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#pickBar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px;
+  background: var(--wash);
+  border-radius: 11px;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow:
+    0 -5px var(--surface),
+    0 4px var(--surface);
+}
+#pickBar .btn {
+  padding: 0 11px;
+  height: 32px;
+  gap: 5px;
+}
+#pickCount,
+#pickBar [data-act='invert'] {
+  color: var(--brand);
+}
+#pickBar [data-act='invert'] {
+  padding: 6px;
+}
+#pickBar [data-act='donePicking'] {
+  border-color: var(--control-border);
+}
+.selectable .row {
+  grid-template-columns: 42px minmax(0, 1.65fr) minmax(0, 1fr) 17% 9%;
+}
+.selectable .th span:last-child {
+  text-align: left;
+}
+#pickBar label,
+.pickRow,
+.pickRow input,
+#pickAll {
+  cursor: pointer;
+}
+.pickRow input,
+#pickAll {
+  margin: 0 6px;
+  width: 16px;
+  height: 16px;
+}
+#pickBar label {
+  gap: 2px;
+}
+.pickRow:has(:checked) {
+  background: var(--accent-bg);
+}
+.pickRow:has(:focus-visible),
+#pickAll:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.removeSummary {
+  max-height: min(30vh, 240px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  margin: 14px 0;
+  padding: 10px 14px;
+  line-height: 1.9;
+  border-radius: 10px;
+  background: var(--wash);
+}
 .libraryTools {
   flex-wrap: wrap;
   gap: 8px;
@@ -1641,6 +1750,17 @@ header {
   border: 1px solid #35584f;
   box-shadow: 0 10px 28px #00000059;
 }
+@media (max-width: 1080px) {
+  #pickBar,
+  .pickActions {
+    gap: 5px;
+    font-size: 12px;
+  }
+  #pickBar .btn {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+}
 @media (max-width: 1000px) {
   :root {
     --sidebar: 177px;
@@ -1657,6 +1777,12 @@ header {
   #report.hasUpdate {
     padding: 0 7px;
     gap: 7px;
+  }
+  #pickBar .btn svg {
+    display: none;
+  }
+  .selectable .row {
+    padding: 0 8px;
   }
   .libraryTools {
     gap: 6px;
@@ -1711,6 +1837,7 @@ header {
 }
 @media (max-height: 700px) {
   :root {
+    --header: 62px;
     --footer: 79px;
   }
   .brand {
@@ -1722,9 +1849,6 @@ header {
   .providers {
     margin-top: 10px;
     padding-top: 15px;
-  }
-  header {
-    height: 62px;
   }
   .hero {
     height: 170px;
@@ -2224,7 +2348,7 @@ header {
 
 #drawerBackdrop:not([hidden]) {
   position: fixed;
-  inset: 0 0 var(--footer) 0;
+  inset: var(--header) 0 var(--footer) 0;
   background: #0926201a;
   z-index: 4;
 }
@@ -2233,7 +2357,7 @@ header {
 }
 #queueDrawer:not([hidden]) {
   position: fixed;
-  top: 0;
+  top: var(--header);
   right: 0;
   bottom: var(--footer);
   width: min(368px, 86vw);

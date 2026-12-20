@@ -15,6 +15,17 @@
   try {
     if ($('audio')) throw Error('web player present')
     const { core, event } = window.__TAURI__
+    const mainWindow = window.__TAURI__.window.getCurrentWindow()
+    const maximized = await mainWindow.isMaximized()
+    if (
+      !$('#maximize svg') ||
+      !$('#closeWindow svg') ||
+      !$('#minimize svg') ||
+      !document.querySelector('header [data-tauri-drag-region]') ||
+      $('#maximize').title !== (maximized ? '还原' : '最大化')
+    )
+      throw Error('window buttons missing')
+    marks.push('integrated title bar')
     await event.listen('audio:state', ({ payload: p }) => {
       if (p.info?.url) issue = 'private URL in state'
       Object.assign(audio, {
@@ -120,12 +131,6 @@
     }
     $('#report').click()
     await wait(() => $('#updateBox')?.textContent.includes('当前版本 v'), 'missing updater version')
-    $('#updateBox [data-act=updateCheck]').click()
-    await wait(() => !$('#updateBox [data-act=updateCheck]')?.disabled, 'update check timeout', 25000)
-    const state = $('#updateBox [role=status]').textContent.trim()
-    if ($('#updateBox .updateError')) throw Error('update: ' + $('#updateBox .updateError').textContent)
-    if (!/暂未发布|最新稳定版|发现新版本/.test(state)) throw Error('unexpected updater status')
-    marks.push('native update check: ' + state)
     if ($('#user')) throw Error('unexpected header login button')
     $('aside [data-act="account"][data-s="ne"]').click()
     await wait(() => $('#qrcode img')?.naturalWidth > 30, 'invalid QR')
@@ -179,6 +184,31 @@
     localCover.loading = 'eager'
     await wait(() => localCover.naturalWidth === 16, 'missing local artwork')
     marks.push('embedded art via swlocal')
+    click('[data-act=manage]')
+    click('#pickAll')
+    click('[data-act=toLocal]')
+    click('[data-act=createFrom]')
+    $('#listName').value = '临时曲目'
+    click('[data-act=saveName]')
+    await wait(() => $('h1')?.textContent === '临时曲目', 'batch copy failed')
+    click('[data-act=manage]')
+    click('.pickRow input')
+    click('[data-act=removePicked]')
+    click('[data-act=confirmRemovePicked]')
+    await wait(() => !$('#panel').open && !$('#pickBar'), 'batch removal failed')
+    const savedLists = await core.invoke('request', {
+      source: 'local',
+      action: 'load',
+      args: { key: 'playlists' },
+    })
+    if (
+      savedLists[0].songs.length !== library.songs.length - 1 ||
+      savedLists[0].songs[0].id !== library.songs[1].id
+    )
+      throw Error('unexpected saved songs')
+    click('aside [data-act=media]')
+    await wait(() => $('.songrow .local') && $('[data-act=rescan]:enabled'), 'local library changed')
+    marks.push('batch playlist save and remove')
     click('#effects')
     await wait(() => $('#outputDevice')?.options.length > 1, 'no devices')
     const choose = (sel, v) => {
@@ -254,6 +284,15 @@
     await control('hide')
     await wait(() => !overlay.show, 'reopened lyrics did not hide')
     marks.push('concurrent lyrics creation, lock, unlock, hide, late ready, reopen')
+    // Keep the external release check after the local playlist and desktop checks.
+    $('#report').click()
+    await wait(() => $('#updateBox')?.textContent.includes('当前版本 v'), 'missing updater version')
+    $('#updateBox [data-act=updateCheck]').click()
+    await wait(() => !$('#updateBox [data-act=updateCheck]')?.disabled, 'update check timeout', 25000)
+    const state = $('#updateBox [role=status]').textContent.trim()
+    if ($('#updateBox .updateError')) throw Error('update: ' + $('#updateBox .updateError').textContent)
+    if (!/暂未发布|最新稳定版|发现新版本/.test(state)) throw Error('unexpected updater status')
+    marks.push('native update check: ' + state)
     if (issue) throw Error(issue)
     message = 'PASS'
   } catch (e) {

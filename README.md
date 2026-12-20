@@ -4,11 +4,11 @@
 
 **一个播放队列，听遍网易云音乐、QQ 音乐、酷狗音乐和本地曲库。**
 
-[**下载 Windows x64 便携版**](https://github.com/vtbs-infra/Music_Integration/releases/latest/download/Soundweave-Windows-x64.zip) · [v0.4.3 发布说明](https://github.com/vtbs-infra/Music_Integration/releases/tag/v0.4.3) · [使用指南](WINDOWS.md) · [反馈问题](https://github.com/vtbs-infra/Music_Integration/issues)
+[**下载 Windows x64 便携版**](https://github.com/vtbs-infra/Music_Integration/releases/latest/download/Soundweave-Windows-x64.zip) · [v0.4.4 发布说明](https://github.com/vtbs-infra/Music_Integration/releases/tag/v0.4.4) · [使用指南](WINDOWS.md) · [反馈问题](https://github.com/vtbs-infra/Music_Integration/issues)
 
 </div>
 
-![音桥的发现音乐页，可切换三家平台和热门榜单，底部显示当前歌曲、播放进度、音质和音效控制](docs/soundweave.png)
+![音桥的发现音乐页，搜索栏与窗口控制合并在顶部，底部显示播放进度和音质](docs/soundweave.png)
 
 ## 开始听歌
 
@@ -17,6 +17,8 @@
 3. 点击歌名播放，右键可插播或追加到队尾。点右下角的队列按钮，直接在当前页面拖动排序。按 `Esc` 收起队列，点「整页」可把队列存为本地歌单。
 
 浏览榜单、搜索和播放公开免费曲目无需登录。使用个人歌单或会员权益时，请在左侧「音乐账号」选择对应平台扫码。三个账号可以同时登录，无需安装官方桌面客户端。在线曲目的可用性和实际音质取决于来源平台的授权与账号权益。
+
+拖动左上角的音桥标志或顶栏空白处可以移动窗口，双击即可最大化或还原。想在关窗后继续听歌，可在「设置与日志」开启「关闭窗口时最小化到托盘」。
 
 ## 把喜欢的歌放在一起
 
@@ -27,6 +29,17 @@
 | 本地音乐 | 扫描 MP3、FLAC、M4A、OGG、WAV 等音频，读取封面、标签和同名 LRC 歌词。离线文件夹会保留上一次的记录。 |
 
 **本地歌单**可以混放这四种来源的歌曲，支持筛选、排序，以及 JSON 和 M3U 清单导入导出。清单只包含曲目信息和音桥使用的标识，不含音频文件。详见[本地混合歌单](WINDOWS.md#本地混合歌单)。
+
+## 批量整理歌单
+
+打开歌单，点击筛选栏右侧的「批量管理」。点选第一首，再按住 `Shift` 点击最后一首，就能选中整段。按 `Ctrl + A` 可选中所有符合筛选条件的曲目，包括还没展开的部分。按 `Esc` 退出多选。
+
+![深色模式下的本地歌单，已连续选中三首歌曲，可直接播放、加入队尾、复制、移动或移除](docs/batch.png)
+
+- **接着听**　「加入队尾」保留当前播放进度，自动跳过队列里已有的歌曲。「播放」会用所选曲目替换队列。
+- **整理本地歌单**　可将歌曲复制或移动到另一张歌单，也可以新建歌单。移除曲目会保留磁盘文件。
+- **管理云端歌单**　网易云自建歌单和「我喜欢」支持批量移除，确认后逐首提交并回读。QQ 音乐、酷狗音乐及订阅歌单只读，可以把所选歌曲存入本地歌单。
+- **更多操作**　点击「···」可收藏、导出所选曲目，或分批匹配到网易云歌单。[查看批量管理指南](WINDOWS.md#批量管理曲目)
 
 ## 播放与音效
 
