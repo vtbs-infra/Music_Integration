@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>音桥 · Soundweave</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true">
+          <rect width="40" height="40" rx="12" fill="#0b7963" />
+          <path
+            stroke="white"
+            stroke-linecap="round"
+            stroke-width="3.1"
+            d="M8 17v6m6-11v16m6-21v26m6-20v14m6-10v6"
+          /></svg
+        ><strong>音桥<small>SOUNDWEAVE</small></strong>
+      </div>
+      <div id="side"></div>
+      <div class="fill"></div>
+      <button class="side link" data-act="status" id="report"></button>
+    </aside>
+    <div class="workspace">
+      <header>
+        <button class="icon" data-act="back" id="back" title="后退" aria-label="后退"></button>
+        <form id="find">
+          <span id="glass"></span
+          ><input
+            id="q"
+            type="search"
+            maxlength="90"
+            autocomplete="off"
+            aria-label="聚合搜索"
+            placeholder="搜索歌曲、歌手或专辑"
+          /><kbd>Ctrl K</kbd>
+        </form>
+        <div class="fill"></div>
+        <button class="btn alt" data-act="refresh" id="refresh"></button>
+        <button class="btn solid" data-act="user" id="user"></button>
+      </header>
+      <main tabindex="-1"><div id="content"></div></main>
+    </div>
+    <footer>
+      <div id="song"></div>
+      <section class="transport">
+        <div class="buttons">
+          <button class="icon" data-act="mode" id="mode" title="顺序播放"></button>
+          <button class="icon" data-act="prev" id="prev" title="上一首"></button>
+          <button class="play" data-act="play" id="play" title="播放"></button>
+          <button class="icon" data-act="next" id="next" title="下一首"></button>
+          <button class="icon" data-act="favCurrent" id="favCurrent" title="收藏到本地"></button>
+        </div>
+        <div class="progress">
+          <span id="pos">00:00</span
+          ><input type="range" id="seek" aria-label="播放进度" min="0" max="1000" value="0" /><span
+            id="dur"
+            >00:00</span
+          >
+        </div>
+      </section>
+      <section class="audioTools">
+        <select id="quality" aria-label="播放音质" title="请求音质，切换后重新取流">
+          <option value="standard">标准</option>
+          <option value="high">高品</option>
+          <option value="lossless">无损</option>
+          <option value="hires">Hi-Res</option>
+        </select>
+        <button class="icon" id="volumeIcon" data-act="mute" title="静音"></button>
+        <input type="range" min="0" max="100" value="60" id="volume" aria-label="音量" />
+        <button class="icon" id="queue" data-act="queue" title="播放队列"></button>
+      </section>
+    </footer>
+    <audio id="audio" referrerpolicy="no-referrer"></audio>
+    <div role="status" id="toast"></div>
+    <dialog id="panel"></dialog>
+  </body>
+</html>

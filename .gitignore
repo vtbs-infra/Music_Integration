@@ -1,0 +1,7 @@
+/.reference/
+/target/
+/gen/
+/dist/
+/.checks/
+*.sqlite*
+*.log
