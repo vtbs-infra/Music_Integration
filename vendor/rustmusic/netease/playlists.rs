@@ -1,4 +1,4 @@
-// Soundweave changes: reject incomplete track details, do not log remote responses, return playlist ownership and kind, validate complete data before replacing local snapshots, guard missing IDs.
+// Soundweave changes: preserve ordered IDs and count unavailable songs, do not log remote responses, return playlist ownership and kind, validate complete data before replacing local snapshots, guard missing IDs.
 //! 网易云账号 UID 解析、用户歌单、歌单曲目分页与“我喜欢”读写。
 
 use std::time::Duration;
@@ -149,7 +149,12 @@ pub fn playlist_tracks_cached(pid: i64, music_u: &str) -> Result<Vec<NetSong>, S
 /// 这类大歌单）按 trackIds 用 v3 song/detail 分批补全，最终严格按
 /// trackIds 顺序输出。
 pub fn playlist_tracks(pid: i64, music_u: &str) -> Result<Vec<NetSong>, String> {
-    let url = format!("https://music.163.com/api/v6/playlist/detail?id={pid}&n=1000&csrf_token=");
+    Ok(playlist_detail(pid, music_u)?.0)
+}
+
+// Soundweave: read IDs alone before an edit. Avoid refetching every song's metadata.
+fn detail(pid: i64, music_u: &str, limit: usize) -> Result<serde_json::Value, String> {
+    let url = format!("https://music.163.com/api/v6/playlist/detail?id={pid}&n={limit}&csrf_token=");
     let resp = crate::net::with_retry(|| {
         crate::net::shared_agent()
             .get(&url)
@@ -178,7 +183,39 @@ pub fn playlist_tracks(pid: i64, music_u: &str) -> Result<Vec<NetSong>, String> 
             format!("获取歌单详情失败（code {code}）")
         });
     }
-    let expected = v["playlist"]["trackCount"].as_u64().ok_or("缺少歌单总数，已保留原快照")? as usize;
+    Ok(v)
+}
+
+fn ordered_ids(v: &serde_json::Value) -> Result<(Vec<i64>, usize), String> {
+    let p = &v["playlist"];
+    let total = p["trackCount"].as_u64().ok_or("缺少歌单总数，已保留原快照")? as usize;
+    if total == 0 && p["trackIds"].as_array().is_some_and(|ids|ids.is_empty()) && p["tracks"].as_array().is_none_or(|rows|rows.is_empty()) {
+        return Ok((vec![],0));
+    }
+    let rows = p["trackIds"].as_array().filter(|a| !a.is_empty())
+        .or_else(|| p["tracks"].as_array()).ok_or("歌单数据缺失，已保留原快照")?;
+    if total > rows.len() && (rows.is_empty() || rows.len() % 1000 == 0 || p["more"] == true || total >= rows.len()+1000) {
+        return Err("歌单返回不完整，已保留原快照".into());
+    }
+    let ids = rows.iter().filter_map(|t| t["id"].as_i64().filter(|n| *n > 0)).collect();
+    Ok((ids, total.max(rows.len())))
+}
+
+pub fn playlist_ids(pid: i64, music_u: &str) -> Result<Vec<i64>, String> {
+    let v = detail(pid, music_u, 1)?;
+    let (ids, total) = ordered_ids(&v)?;
+    if ids.len() != total || (total > 0 && !v["playlist"]["trackIds"].is_array()) {
+        return Err("云端曲目编号不完整，请同步歌单后再编辑".into());
+    }
+    Ok(ids)
+}
+
+pub fn playlist_detail(pid: i64, music_u: &str) -> Result<(Vec<NetSong>, usize, Vec<i64>), String> {
+    assemble_tracks(detail(pid, music_u, 1000)?, music_u)
+}
+
+fn assemble_tracks(v: serde_json::Value, music_u: &str) -> Result<(Vec<NetSong>, usize, Vec<i64>), String> {
+    let (ids, expected) = ordered_ids(&v)?;
     let parse_song = |t: &serde_json::Value| -> Option<NetSong> {
         serde_json::from_value::<NetSong>(t.clone()).ok()
     };
@@ -191,34 +228,11 @@ pub fn playlist_tracks(pid: i64, music_u: &str) -> Result<Vec<NetSong>, String> 
             }
         }
     }
-    let ids: Vec<i64> = v
-        .pointer("/playlist/trackIds")
-        .and_then(|x| x.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|t| t.get("id").and_then(|v| v.as_i64()))
-                .collect()
-        })
-        .unwrap_or_default();
-    if (ids.is_empty() && by_id.len()!=expected) || (!ids.is_empty() && ids.len()!=expected) { return Err("云端歌单未完整返回，已保留原快照".into()); }
-    if ids.is_empty() {
-        // 无 trackIds 的旧响应形状：直接按 tracks 顺序返回
-        let mut out = Vec::new();
-        if let Some(tracks) = v.pointer("/playlist/tracks").and_then(|x| x.as_array()) {
-            for t in tracks {
-                if let Some(song) = parse_song(t) {
-                    out.push(song);
-                }
-            }
-        }
-        return Ok(out);
-    }
-    // 缺失的详情分批补全（单批 200 个 id，URL/负载都不会过长；
-    // 失败只记日志，已有的部分照常导入）
+    let mut seen = std::collections::HashSet::new();
     let missing: Vec<i64> = ids
         .iter()
         .copied()
-        .filter(|id| !by_id.contains_key(id))
+        .filter(|id| !by_id.contains_key(id) && seen.insert(*id))
         .collect();
     for chunk in missing.chunks(200) {
         let c = chunk
@@ -233,16 +247,11 @@ pub fn playlist_tracks(pid: i64, music_u: &str) -> Result<Vec<NetSong>, String> 
             .join(",");
         let payload = serde_json::json!({ "c": format!("[{c}]"), "ids": format!("[{ids}]"), "csrf_token": "" })
             .to_string();
-        let resp = match weapi_post("/weapi/v3/song/detail", &payload, Some(music_u)) {
-            Ok(r) => r,
-            Err(_) => {
-                continue;
-            }
-        };
-        if resp.get("code").and_then(|c| c.as_i64()).unwrap_or(0) != 200 {
-            continue;
+        let resp = weapi_post("/weapi/v3/song/detail", &payload, Some(music_u))?;
+        if resp["code"] != 200 || !resp["songs"].is_array() {
+            return Err("歌曲详情请求失败，已保留上次快照".into());
         }
-        if let Some(songs) = resp.pointer("/songs").and_then(|x| x.as_array()) {
+        if let Some(songs) = resp["songs"].as_array() {
             for t in songs {
                 if let Some(song) = parse_song(t) {
                     by_id.insert(song.id, song);
@@ -253,12 +262,33 @@ pub fn playlist_tracks(pid: i64, music_u: &str) -> Result<Vec<NetSong>, String> 
     // 按 trackIds 顺序输出（直接收集 v6 tracks 会截断；顺序以 trackIds 为准）
     let mut out = Vec::with_capacity(ids.len());
     for id in &ids {
-        if let Some(song) = by_id.remove(id) {
+        if let Some(song) = by_id.get(id).cloned() {
             out.push(song);
         }
     }
-    if out.len()!=expected { return Err("歌曲详情不完整，暂不覆盖原快照".into()); }
-    Ok(out)
+    let missing = expected.saturating_sub(out.len());
+    Ok((out, missing, ids))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn duplicate_ids_keep_their_position_and_missing_rows_are_reported() {
+        let response = json!({"playlist": {
+            "trackCount": 4,
+            "trackIds": [{"id": 4}, {"id": 7}, {"id": 4}, {}],
+            "tracks": [{"id": 7, "name":"B"}, {"id":4, "name":"A"}]
+        }});
+        let (rows, missing, ids) = assemble_tracks(response, "").unwrap();
+        assert_eq!(ids, vec![4, 7, 4]);
+        assert_eq!(rows.into_iter().map(|v|v.id).collect::<Vec<_>>(), ids);
+        assert_eq!(missing, 1);
+        let truncated=json!({"playlist":{"trackCount":2000,"tracks":vec![json!({"id":1});1000]}});
+        assert!(ordered_ids(&truncated).is_err());
+    }
 }
 
 /// 获取账号“我喜欢”列表的歌曲 ID

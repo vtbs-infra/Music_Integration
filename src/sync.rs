@@ -16,6 +16,10 @@ pub struct Snapshot {
     pub revision: String,
     pub plus: usize,
     pub minus: usize,
+    #[serde(default)]
+    pub missing: usize,
+    #[serde(default)]
+    pub ids: Vec<i64>,
 }
 impl Snapshot {
     fn new(previous: &Value, songs: Vec<Track>) -> Self {
@@ -34,6 +38,8 @@ impl Snapshot {
             revision: format!("{:x}", rand::random::<u128>()),
             plus,
             minus,
+            missing: 0,
+            ids: vec![],
         }
     }
 }
@@ -43,7 +49,9 @@ fn qq_time() -> i64 {
 pub fn directory(c: &Mutex<Connection>, s: &str, a: &Session) -> Result<Value> {
     let rows = provider::lists(s, a)?;
     let data = json!({"lists":rows,"time":qq_time()});
-    db::put(&c.lock(), s, &a.uid, "@lists", &data)?;
+    let conn = c.lock();
+    db::ensure_current(&conn, s, a)?;
+    db::put(&conn, s, &a.uid, "@lists", &data)?;
     Ok(data)
 }
 pub fn item(c: &Mutex<Connection>, s: &str, a: &Session, id: &str) -> Result<List> {
@@ -59,13 +67,27 @@ fn persist(
     s: &str,
     a: &Session,
     id: &str,
-    rows: Vec<Track>,
+    rows: provider::Playlist,
+    previous: Option<&str>,
 ) -> Result<Value> {
     let mut conn = c.lock();
     let tx = conn.transaction().map_err(|_| "无法保存快照")?;
     let old = db::get(&tx, s, &a.uid, id)?;
-    let count = rows.len();
-    let next = json!(Snapshot::new(&old, rows));
+    db::ensure_current(&tx, s, a)?;
+    if previous.is_some_and(|rev| rev != old["revision"].as_str().unwrap_or("")) {
+        return Err("歌单已有更新，已忽略较早的同步请求".into());
+    }
+    if rows.songs.is_empty()
+        && rows.missing > 0
+        && old["songs"].as_array().is_some_and(|v| !v.is_empty())
+    {
+        return Err(format!("有 {} 首曲目不可见，已保留上次快照", rows.missing));
+    }
+    let count = rows.songs.len();
+    let mut snapshot = Snapshot::new(&old, rows.songs);
+    snapshot.missing = rows.missing;
+    snapshot.ids = rows.ids;
+    let next = json!(snapshot);
     db::put(&tx, s, &a.uid, id, &next)?;
     let mut dir = db::get(&tx, s, &a.uid, "@lists")?;
     if let Some(l) = dir["lists"]
@@ -79,16 +101,13 @@ fn persist(
     Ok(next)
 }
 pub fn pull(c: &Mutex<Connection>, s: &str, a: &Session, id: &str) -> Result<Value> {
-    let info = item(c, s, a, id)?;
+    item(c, s, a, id)?;
+    let rev = db::get(&c.lock(), s, &a.uid, id)?["revision"]
+        .as_str()
+        .unwrap_or("")
+        .to_owned();
     let rows = provider::songs(s, id, a)?;
-    if s != "ne" && info.count > 0 && rows.len() < info.count as usize {
-        return Err(format!(
-            "平台仅返回 {} / {} 首，请先刷新目录。已保留上次快照",
-            rows.len(),
-            info.count
-        ));
-    }
-    persist(c, s, a, id, rows)
+    persist(c, s, a, id, rows, Some(&rev))
 }
 
 #[derive(Deserialize)]
@@ -98,23 +117,27 @@ pub struct Edit {
     pub add: bool,
     pub uid: String,
 }
-fn check(original: &Snapshot, live: &[Track], draft: &Edit) -> Result<bool> {
+fn check(original: &Snapshot, live: &[i64], draft: &Edit) -> Result<bool> {
     if original.revision.is_empty() || original.revision != draft.revision {
         return Err("本地歌单已更新，请重新确认改动".into());
     }
-    let has = |tracks: &[Track]| tracks.iter().any(|t| t.id == draft.song);
-    if has(live) == draft.add {
+    let sid = number(&draft.song)?;
+    if live.contains(&sid) == draft.add {
         return Ok(false);
     }
-    if has(&original.songs) == draft.add {
+    let old = if original.ids.is_empty() {
+        original
+            .songs
+            .iter()
+            .map(|t| number(&t.id))
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        original.ids.clone()
+    };
+    if old.contains(&sid) == draft.add {
         return Err("目标歌曲在其他设备上已变更，请刷新后重试".into());
     }
-    if !draft.add
-        && live
-            .iter()
-            .map(|t| &t.id)
-            .ne(original.songs.iter().map(|t| &t.id))
-    {
+    if !draft.add && (live != old || live.iter().filter(|n| **n == sid).count() > 1) {
         return Err("云端歌单已变更，已暂停移除。请刷新并重新确认".into());
     }
     Ok(true)
@@ -135,7 +158,7 @@ pub fn apply(c: &Mutex<Connection>, a: &Session, id: &str, draft: Edit) -> Resul
     let before: Snapshot = serde_json::from_value(db::get(&c.lock(), "ne", &a.uid, id)?)
         .map_err(|_| "请先拉取歌单")?;
     a.verify("ne")?;
-    let live = provider::songs("ne", id, a)?;
+    let live = netease::playlist_ids(pid, &a.secret)?;
     let changed = check(&before, &live, &draft)?;
     let rows = if changed {
         // One explicit change at a time. Never submit a replacement playlist.
@@ -146,16 +169,16 @@ pub fn apply(c: &Mutex<Connection>, a: &Session, id: &str, draft: Edit) -> Resul
         };
         let after = provider::songs("ne", id, a)
             .map_err(|_| "未能回读云端，结果未知，请先刷新，避免重复提交")?;
-        if after.iter().any(|s| s.id == draft.song) != draft.add {
+        if after.ids.contains(&sid) != draft.add {
             return Err(outcome
                 .err()
                 .unwrap_or_else(|| "云端尚未确认改动，请刷新歌单后核实".into()));
         }
         after
     } else {
-        live
+        provider::songs("ne", id, a)?
     };
-    let snapshot = persist(c, "ne", a, id, rows)?;
+    let snapshot = persist(c, "ne", a, id, rows, None)?;
     Ok(json!({"changed":changed,"snapshot":snapshot}))
 }
 
@@ -184,17 +207,73 @@ mod tests {
     #[test]
     fn adding_keeps_phone_edits() {
         let b = base();
-        assert!(check(&b, &tracks(&["9", "1"]), &op(&b, "3", true)).unwrap());
-        assert!(!check(&b, &tracks(&["1", "2", "3"]), &op(&b, "3", true)).unwrap());
+        assert!(check(&b, &[9, 1], &op(&b, "3", true)).unwrap());
+        assert!(!check(&b, &[1, 2, 3], &op(&b, "3", true)).unwrap());
     }
     #[test]
     fn stale_delete_requires_confirmation() {
         let b = base();
         let d = op(&b, "1", false);
-        assert!(check(&b, &tracks(&["2", "1"]), &d).is_err());
-        assert!(check(&b, &b.songs, &d).unwrap());
-        assert!(!check(&b, &tracks(&["2"]), &d).unwrap());
-        assert!(check(&base(), &b.songs, &d).is_err());
+        assert!(check(&b, &[2, 1], &d).is_err());
+        assert!(check(&b, &[1, 2], &d).unwrap());
+        assert!(!check(&b, &[2], &d).unwrap());
+        assert!(check(&base(), &[1, 2], &d).is_err());
+    }
+    #[test]
+    fn expired_reads_cannot_resurrect_snapshots() {
+        let mut c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        let a = Session {
+            uid: "42".into(),
+            secret: "test".into(),
+            ..Default::default()
+        };
+        db::save(&c, "ne", &a).unwrap();
+        db::logout(&mut c, "ne").unwrap();
+        let c = Mutex::new(c);
+        let rows = provider::Playlist {
+            songs: tracks(&["1"]),
+            missing: 0,
+            ids: vec![1],
+        };
+        assert!(persist(&c, "ne", &a, "1", rows, Some("")).is_err());
+        assert_eq!(db::get(&c.lock(), "ne", "42", "1").unwrap(), Value::Null);
+    }
+    #[test]
+    fn missing_metadata_and_phone_deletions_dont_require_a_directory_refresh() {
+        let c = Connection::open_in_memory().unwrap();
+        db::init(&c).unwrap();
+        let a = Session {
+            uid: "42".into(),
+            secret: "test".into(),
+            ..Default::default()
+        };
+        db::save(&c, "qq", &a).unwrap();
+        db::put(
+            &c,
+            "qq",
+            "42",
+            "@lists",
+            &json!({"lists":[{"id":"1","count":50}]}),
+        )
+        .unwrap();
+        let c = Mutex::new(c);
+        let rows = || provider::Playlist {
+            songs: tracks(&["1", "2"]),
+            missing: 1,
+            ids: vec![],
+        };
+        let value = persist(&c, "qq", &a, "1", rows(), Some("")).unwrap();
+        assert_eq!(value["missing"], 1);
+        assert_eq!(value["songs"].as_array().unwrap().len(), 2);
+        assert!(persist(&c, "qq", &a, "1", rows(), Some("")).is_err());
+        let empty = provider::Playlist {
+            songs: vec![],
+            missing: 3,
+            ids: vec![],
+        };
+        assert!(persist(&c, "qq", &a, "1", empty, None).is_err());
+        assert_eq!(db::get(&c.lock(), "qq", "42", "1").unwrap(), value);
     }
     #[test]
     fn remote_diff() {

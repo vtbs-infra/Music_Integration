@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 
 const data = JSON.parse(execFileSync('cargo', [
-  'metadata', '--format-version', '1', '--locked', '--offline', '--filter-platform', 'x86_64-pc-windows-msvc',
+  'metadata', '--format-version', '1', '--locked', ...(process.argv.includes('--offline')?['--offline']:[]), '--filter-platform', 'x86_64-pc-windows-msvc',
 ], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }))
 const parts = [
   'Soundweave for Windows 0.1.0',

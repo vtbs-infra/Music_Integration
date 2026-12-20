@@ -1,4 +1,4 @@
-// Soundweave changes: omitted upstream tests, omitted lyrics, omitted discovery, playlist editing extension, unused attributes.
+// Soundweave changes: omitted upstream tests, LRC only, omitted discovery, playlist editing extension, unused attributes.
 //! 网易云音乐接口客户端（eapi / weapi 协议）。
 //!
 //! 仅以官方客户端同款协议访问音乐平台：搜索与播放链接获取按用户账号自身
@@ -10,6 +10,8 @@ mod login;
 mod models;
 mod playlists;
 #[path = "../../../src/edits.rs"] pub mod edits;
+mod lyric;
+pub use lyric::lyric;
 mod search;
 mod url;
 
@@ -19,7 +21,7 @@ pub use models::{
     NetTypedSearchResult,
 };
 pub use playlists::{
-    like, like_list, playlist_tracks, playlist_tracks_cached, resolve_uid, user_playlists,
+    like, like_list, playlist_tracks, playlist_detail, playlist_ids, playlist_tracks_cached, resolve_uid, user_playlists,
 };
 pub use search::{album_tracks, artist_tracks, search, search_suggest, search_typed};
 pub use url::song_url;

@@ -40,15 +40,15 @@
         </form>
         <div class="fill"></div>
         <button class="btn alt" data-act="refresh" id="refresh"></button>
-        <button class="btn solid" data-act="user" id="user" hidden></button>
+        <div id="suggestions" hidden></div>
       </header>
       <main tabindex="-1"><div id="content"></div></main>
     </div>
     <footer>
-      <div id="song"></div>
+      <button id="song" data-act="now" title="正在播放与歌词"></button>
       <section class="transport">
         <div class="buttons">
-          <button class="icon" data-act="mode" id="mode" title="顺序播放"></button>
+          <button class="icon" data-act="mode" id="mode" title="列表循环"></button>
           <button class="icon" data-act="prev" id="prev" title="上一首"></button>
           <button class="play" data-act="play" id="play" title="播放"></button>
           <button class="icon" data-act="next" id="next" title="下一首"></button>
@@ -65,9 +65,12 @@
       <section class="audioTools">
         <select id="quality" aria-label="播放音质" title="请求音质，切换后重新取流">
           <option value="standard">标准</option>
-          <option value="high">高品</option>
+          <option value="high">极高</option>
           <option value="lossless">无损</option>
           <option value="hires">Hi-Res</option>
+          <option value="enhanced">增强</option>
+          <option value="atmos">全景声</option>
+          <option value="master">母带</option>
         </select>
         <button class="icon" id="volumeIcon" data-act="mute" title="静音"></button>
         <input type="range" min="0" max="100" value="60" id="volume" aria-label="音量" />
@@ -75,6 +78,8 @@
       </section>
     </footer>
     <audio id="audio" referrerpolicy="no-referrer"></audio>
+    <input type="file" id="importFile" hidden accept=".json,.m3u,.m3u8" />
+    <div id="failure" hidden></div>
     <div role="status" id="toast"></div>
     <dialog id="panel"></dialog>
   </body>

@@ -181,11 +181,11 @@ pub fn playlist_tracks(
     musicid: &str,
     musickey: &str,
     encrypt_uin: &str,
-) -> Result<Vec<QqSong>, String> {
+) -> Result<(Vec<QqSong>, usize), String> {
     let fav_mode = disstid == 201;
     let mut all = Vec::new();
     let mut begin = 0i64;
-    let mut last_first_mid = String::new();
+    let mut pages = crate::provider::Pages::default();
     loop {
         let param = if fav_mode {
             serde_json::json!({
@@ -228,43 +228,26 @@ pub fn playlist_tracks(
         if is_expired_code(outer_code) || is_expired_code(code) {
             return Err(session_expired_err());
         }
-        if code != 0 {
+        if outer_code != 0 || code != 0 {
             return Err(if crate::i18n::is_en() {
                 format!("Failed to fetch playlist details (code {code})")
             } else {
                 format!("获取歌单详情失败（code {code}）")
             });
         }
-        let list = resp
-            .pointer("/req_1/data/songlist")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let got = list.len() as i64;
-        for t in &list {
+        let d = &resp["req_1"]["data"];
+        let list = d["songlist"].as_array().ok_or("QQ 音乐未返回曲目列表，已保留上次快照")?;
+        let count = d["total_song_num"].as_u64()
+            .or_else(|| d["dirinfo"]["songnum"].as_u64())
+            .or_else(|| d["dirinfo"]["songNum"].as_u64());
+        let more = pages.push(list, 100, count, crate::provider::Pages::has_more(d))?;
+        for t in list {
             if let Some(s) = song_from_diss_json(t) {
                 all.push(s);
             }
         }
-        if got < 100 || begin > 10000 {
-            break;
-        }
-        // 防呆：接口在某个深度开始重复返回同一页（不再前进）时立即停，
-        // 避免把同一批歌重复写入导入结果
-        let first_mid = list
-            .first()
-            .and_then(|t| {
-                t.get("mid")
-                    .or_else(|| t.get("songmid"))
-                    .and_then(|v| v.as_str())
-            })
-            .unwrap_or("")
-            .to_string();
-        if !first_mid.is_empty() && first_mid == last_first_mid {
-            break;
-        }
-        last_first_mid = first_mid;
-        begin += 100;
+        if !more { break; }
+        begin += list.len() as i64;
     }
-    Ok(all)
+    Ok((all, pages.total()))
 }

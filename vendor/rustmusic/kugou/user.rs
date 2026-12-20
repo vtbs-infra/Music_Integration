@@ -107,6 +107,7 @@ pub struct KgQrCheck {
 
 /// 生成登录二维码：login-user v2/qrcode（Web 端签名），返回 (key, 二维码 png dataURL)
 pub fn qr_create() -> Result<(String, String), String> {
+    let (dfid, mid) = device_pair();
     let pairs = vec![
         ("appid".into(), "1001".into()),
         ("type".into(), "1".into()),
@@ -116,8 +117,8 @@ pub fn qr_create() -> Result<(String, String), String> {
             "https://h5.kugou.com/apps/loginQRCode/html/index.html?appid=1005&".into(),
         ),
         ("srcappid".into(), "2919".into()),
-        ("dfid".into(), dfid_of()),
-        ("mid".into(), mid_of()),
+        ("dfid".into(), dfid),
+        ("mid".into(), mid),
         ("uuid".into(), "-".into()),
         ("clientver".into(), CLIENTVER.into()),
         ("clienttime".into(), now_secs().to_string()),
@@ -151,13 +152,14 @@ pub fn qr_create() -> Result<(String, String), String> {
 
 /// 轮询扫码状态：0 过期 / 1 等待 / 2 待确认 / 4 成功（带 token+userid）
 pub fn qr_check(key: &str) -> Result<KgQrCheck, String> {
+    let (dfid, mid) = device_pair();
     let pairs = vec![
         ("plat".into(), "4".into()),
         ("appid".into(), APPID.into()),
         ("srcappid".into(), "2919".into()),
         ("qrcode".into(), key.to_string()),
-        ("dfid".into(), dfid_of()),
-        ("mid".into(), mid_of()),
+        ("dfid".into(), dfid),
+        ("mid".into(), mid),
         ("uuid".into(), "-".into()),
         ("clientver".into(), CLIENTVER.into()),
         ("clienttime".into(), now_secs().to_string()),

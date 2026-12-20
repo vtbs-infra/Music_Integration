@@ -231,7 +231,8 @@ pub fn playlist_tracks(gcid: &str) -> Result<KgPublicPlaylist, String> {
     let mut play_count = 0i64;
     let mut songs = Vec::new();
     let pagesize = 90i64;
-    for page in 1..=20i64 {
+    let mut pages = crate::provider::Pages::default();
+    for page in 1i64.. {
         let extra = vec![
             ("area_code".into(), "1".into()),
             ("begin_idx".into(), ((page - 1) * pagesize).to_string()),
@@ -264,18 +265,18 @@ pub fn playlist_tracks(gcid: &str) -> Result<KgPublicPlaylist, String> {
             }
             play_count = 0; // 该接口不返回播放量，置 0（UI 不展示）
         }
-        let list = v
-            .pointer("/data/songs")
-            .and_then(|x| x.as_array())
-            .cloned()
-            .unwrap_or_default();
-        let got = list.len() as i64;
-        for t in &list {
+        let data = &v["data"];
+        let list = data["songs"].as_array().ok_or("酷狗未返回曲目列表，已保留上次快照")?;
+        let total = data["total"].as_u64()
+            .or_else(|| data["total_count"].as_u64())
+            .or_else(|| data["list_info"]["count"].as_u64());
+        let more = pages.push(list, pagesize as usize, total, crate::provider::Pages::has_more(data))?;
+        for t in list {
             if let Some(s) = song_from_playlist(t) {
                 songs.push(s);
             }
         }
-        if got < pagesize {
+        if !more {
             break;
         }
     }
@@ -290,7 +291,7 @@ pub fn playlist_tracks(gcid: &str) -> Result<KgPublicPlaylist, String> {
         play_count,
         creator,
         songs,
-        total_count: 0,
+        total_count: pages.total() as i64,
     })
 }
 

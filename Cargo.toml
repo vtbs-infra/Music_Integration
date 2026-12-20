@@ -2,7 +2,7 @@
 name = "soundweave"
 version = "0.1.0"
 edition = "2021"
-description = "音桥 · Windows 三平台音乐验证程序"
+description = "音桥 · Windows 三平台聚合音乐播放器"
 
 [features]
 default = ["custom-protocol"]
@@ -12,11 +12,12 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = "~2.6"
 
 [dependencies]
-tauri = "~2.11"
+tauri = { version = "~2.11", features = ["tray-icon"] }
+winreg = "0.56"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 ureq = { version = "~2.12", features = ["json"] }
 percent-encoding = "2"
 image = { version = "0.25", default-features = false, features = ["png"] }

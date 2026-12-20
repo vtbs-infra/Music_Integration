@@ -1,4 +1,4 @@
-// Soundweave changes: omitted upstream tests, omitted lyrics.
+// Soundweave changes: omitted upstream tests, line lyrics only.
 //! 酷狗音乐接口客户端（搜索 / 播放链接 / KRC 逐字歌词 / 排行榜 / 歌单广场 / 扫码登录）
 //!
 //! 匿名访问其公共接口：免费曲目直接返回可播直链；付费/VIP 曲目需用户
@@ -50,6 +50,8 @@ fn now_secs() -> u64 {
 
 mod browse;
 mod device;
+mod lyric;
+pub use lyric::lyric;
 mod search;
 mod url;
 mod user;
@@ -57,7 +59,7 @@ pub use browse::{
     album_tracks, playlist_tracks, random_playlist, singer_tracks, special_tracks, toplist_tracks,
     toplists, KgCollectionDetail,
 };
-pub use device::{current_dfid, current_mid, register_dev, set_account, set_device};
+pub use device::{current_dfid, current_mid, registered_pair, register_dev, set_account, set_device};
 pub use search::{enrich_hashes, search, search_suggest, search_typed, KgTypedSearchResult};
 pub use url::{last_hires_error, song_url};
 pub use user::{KgUserPlaylist, qr_check, qr_create, user_playlists};
@@ -176,11 +178,11 @@ fn gateway_ex(
     body: Option<&serde_json::Value>,
     extra_headers: &[(&str, &str)],
 ) -> Result<serde_json::Value, String> {
-    let dfid = dfid_of();
+    let (dfid, mid) = device_pair();
     let clienttime = now_secs().to_string();
     let mut pairs: Vec<(String, String)> = vec![
         ("dfid".into(), dfid.clone()),
-        ("mid".into(), mid_of()),
+        ("mid".into(), mid.clone()),
         ("uuid".into(), "-".into()),
         ("appid".into(), APPID.into()),
         ("clientver".into(), CLIENTVER.into()),
@@ -207,7 +209,6 @@ fn gateway_ex(
         .join("&");
     let url = format!("https://gateway.kugou.com{path}?{query}");
 
-    let mid = mid_of();
     // 传输级错误自动重试一次（issue#8-2）：在闭包内取最新 shared_agent，
     // 以便断网/切代理重建连接池后重试走新池
     let resp = crate::net::with_retry_raw(|| {

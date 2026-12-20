@@ -101,6 +101,14 @@ pub fn load(c: &Connection, s: &str) -> Result<Option<Session>> {
     plain.fill(0);
     decoded.map(Some)
 }
+pub fn ensure_current(c: &Connection, s: &str, account: &Session) -> Result<()> {
+    if load(c, s)?.is_some_and(|now| now.uid == account.uid && now.secret == account.secret) {
+        Ok(())
+    } else {
+        Err("账号已变更，请重新同步".into())
+    }
+}
+
 pub fn logout(c: &mut Connection, s: &str) -> Result<()> {
     let t = c.transaction().map_err(fail)?;
     t.execute("DELETE FROM sessions WHERE source=?1", [s])

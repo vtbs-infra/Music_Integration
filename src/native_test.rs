@@ -21,6 +21,10 @@ fn webview_probe() {
     let report = Report::default();
     let app = tauri::Builder::default()
         .any_thread()
+        .setup(|app| {
+            desktop::tray(app)?;
+            Ok(())
+        })
         .manage(report.clone())
         .manage(Arc::new(
             service::Service::new(rusqlite::Connection::open_in_memory().unwrap()).unwrap(),

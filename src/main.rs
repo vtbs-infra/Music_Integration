@@ -26,10 +26,11 @@ mod db;
 mod provider;
 use provider::Session;
 type Result<T> = std::result::Result<T, String>;
-#[cfg(test)]
-mod native_test;
+mod desktop;
 #[cfg(test)]
 mod login_test;
+#[cfg(test)]
+mod native_test;
 mod service;
 mod sync;
 use serde_json::Value;
@@ -52,6 +53,9 @@ async fn request(
     .map_err(|_| "后台任务未能完成，请重试".to_string())?
 }
 fn main() {
+    let Some(_instance) = desktop::instance() else {
+        return;
+    };
     tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
@@ -60,7 +64,16 @@ fn main() {
             app.manage(Arc::new(
                 service::Service::new(c).map_err(std::io::Error::other)?,
             ));
+            desktop::tray(app)?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<Arc<service::Service>>();
+                if state.tray.load(std::sync::atomic::Ordering::Relaxed) && window.hide().is_ok() {
+                    api.prevent_close();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![request])
         .run(tauri::generate_context!())

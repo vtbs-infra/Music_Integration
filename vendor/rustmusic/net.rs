@@ -1,39 +1,40 @@
-// Soundweave changes: omitted upstream tests, omitted updater and proxy discovery.
-//! 网络层公共辅助（issue#8-2）：传输级错误识别、用户可读文案、重试与分场景代理策略。
-//!
-//! 路由策略：
-//! - 国内音源（网易云 / QQ / 酷狗 / B 站）：一律直连（`shared_agent()` / 模块直连 agent）。
-//! - GitHub 软件更新（`call_proxy_then_direct`）：自动读取 OS 系统代理（Windows 注册表 /
-//!   macOS `scutil` / Linux GNOME·KDE·环境变量），优先走代理，代理不可用或未开代理时自动直连。
-//! - Navidrome 自建服（`call_direct_then_proxy`）：局域网/本机地址一律直连；公网地址优先直连，
-//!   传输失败且存在系统代理时自动切代理并按主机记忆路由（代理关闭后自动回切直连）。
-
-use std::collections::HashSet;
-use std::time::{Duration, Instant};
-
+//! Soundweave: use the Windows user's enabled manual HTTPS proxy when building pools.
+use std::time::Duration;
 use parking_lot::RwLock;
 
 /// 通用桌面浏览器 User-Agent（供下载/封面/通用直连请求共用，避免跨平台模块互借常量）
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 static SHARED_AGENT: RwLock<Option<ureq::Agent>> = RwLock::new(None);
-/// 曾通过系统代理才连通的公网主机（如海外 Navidrome），后续直接优先走代理避免重复等直连超时；
-/// 若代理失效或关闭则自动移出并回退直连。
-static PROXY_PREFERRED_HOSTS: RwLock<Option<HashSet<String>>> = RwLock::new(None);
-/// 系统代理探测短缓存（5s TTL，传输失败时立刻失效）：避免并发封面/列表请求在 macOS/Linux
-/// 反复派生 `scutil`/`gsettings` 子进程，同时保持开关 VPN 后秒级响应。
-static DETECTED_PROXY_CACHE: RwLock<Option<(Instant, Option<String>)>> = RwLock::new(None);
-/// 代理连接池缓存：同代理地址复用 TCP/TLS Keep-Alive，代理变更或传输失败时自动重建。
-static PROXY_AGENT_CACHE: RwLock<Option<(String, ureq::Agent)>> = RwLock::new(None);
+fn windows_proxy() -> Option<ureq::Proxy> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings").ok()?;
+    if key.get_value::<u32,_>("ProxyEnable").ok()? == 0 { return None; }
+    let value: String = key.get_value("ProxyServer").ok()?;
+    let endpoint = if value.contains('=') {
+        value.split(';').filter_map(|v| v.split_once('='))
+            .find(|(name,_)| name.trim().eq_ignore_ascii_case("https"))?.1
+    } else { &value };
+    ureq::Proxy::new(endpoint.trim()).ok()
+}
+
+pub fn agent_builder() -> ureq::AgentBuilder {
+    let builder = ureq::AgentBuilder::new().try_proxy_from_env(true);
+    match windows_proxy() {
+        Some(proxy) => builder.proxy(proxy),
+        None => builder,
+    }
+}
 
 fn build_shared_agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
+    agent_builder()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(20))
         .build()
 }
 
-/// 进程级共享直连 HTTP 连接池（复用 TCP/TLS Keep-Alive，传输异常时自动重建）
+/// 进程级共享 HTTP 连接池（复用 TCP/TLS Keep-Alive，传输异常时自动重建）
 pub fn shared_agent() -> ureq::Agent {
     if let Some(a) = SHARED_AGENT.read().as_ref() {
         return a.clone();

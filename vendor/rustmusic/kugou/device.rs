@@ -7,6 +7,14 @@ use super::*;
 // 注意：服务端把 dfid 与 mid 绑定校验（不匹配报 "err appid(srcappid) or
 // clientver or mid or dfid"），二者必须成对持久化、成对注入。
 
+// Soundweave: serialize only device registration and take consistent snapshots.
+// A failed registration never turns a temporary fallback into a stored device.
+static REGISTRATION: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+pub fn registered_pair() -> Option<(String,String)> {
+    let _guard=REGISTRATION.try_lock()?;
+    let dfid=current_dfid();
+    if dfid.is_empty() { None } else { Some((current_mid(),dfid)) }
+}
 static REGISTERED_MID: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static REGISTERED_DFID: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static REGISTERED_ACCOUNT: std::sync::Mutex<(String, String)> =
@@ -15,6 +23,7 @@ static REGISTERED_ACCOUNT: std::sync::Mutex<(String, String)> =
 /// 注入已持久化的 mid + dfid 对（命令层从 settings 读出后调用）。
 /// 只注入其中一个都是错的——服务端校验二者绑定。
 pub fn set_device(mid: &str, dfid: &str) {
+    let _guard=REGISTRATION.lock();
     if !mid.is_empty() {
         *REGISTERED_MID.lock().unwrap() = Some(mid.to_string());
     }
@@ -83,7 +92,11 @@ pub fn current_dfid() -> String {
 }
 
 /// 当前 dfid；未注册时立即走 register_dev 注册
-pub(super) fn dfid_of() -> String {
+pub(super) fn device_pair() -> (String,String) {
+    let _guard=REGISTRATION.lock();
+    (dfid_of(), mid_of())
+}
+fn dfid_of() -> String {
     if let Some(d) = REGISTERED_DFID.lock().unwrap().as_ref() {
         return d.clone();
     }
@@ -99,6 +112,7 @@ pub(super) fn dfid_of() -> String {
 /// 强制重新注册（风控 20028 后调用）：必须先清空旧 mid 与 dfid，
 /// 否则 register_dev_once 仍拿被风控的旧 mid 请求并直接回落返回旧 dfid
 pub(super) fn re_register() -> Option<String> {
+    let _guard=REGISTRATION.lock();
     reset_mid();
     *REGISTERED_DFID.lock().unwrap() = None;
     register_dev().ok()

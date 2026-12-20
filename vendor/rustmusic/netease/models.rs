@@ -27,11 +27,15 @@ pub struct NetSong {
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct NetArtist {
     #[serde(default)]
+    pub id: Option<i64>,
+    #[serde(default)]
     pub name: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct NetAlbum {
+    #[serde(default)]
+    pub id: Option<i64>,
     #[serde(default)]
     pub name: String,
     #[serde(default, rename = "picUrl")]

@@ -1,4 +1,4 @@
-// Soundweave changes: omitted upstream tests, omitted lyrics.
+// Soundweave changes: omitted upstream tests, LRC lyrics only.
 //! QQ 音乐接口客户端（搜索 / 取播放链接 / 歌词 / 扫码登录）
 //!
 //! 仅以用户自身账号访问：免费曲目匿名可播，VIP 曲目需用户登录且按其
@@ -47,14 +47,14 @@ pub fn init_guid(conn: &rusqlite::Connection) {
     });
 }
 
-/// QQ 系接口一律直连，不使用代理（代理仅用于软件更新，见 updater.rs）。
+/// Follow the same proxy settings as other Soundweave providers.
 /// agent 缓存可重建（issue#8-2）：网络切换后连接池里的死连接不会
 /// 自愈，传输错误时 rebuild_agents() 清空缓存，下次请求重建。
 pub fn http_agent() -> ureq::Agent {
     if let Some(a) = HTTP_AGENT.read().unwrap().clone() {
         return a;
     }
-    let a = ureq::AgentBuilder::new().build();
+    let a = crate::net::agent_builder().build();
     *HTTP_AGENT.write().unwrap() = Some(a.clone());
     a
 }
@@ -63,7 +63,7 @@ fn no_redirect_agent() -> ureq::Agent {
     if let Some(a) = NO_REDIRECT_AGENT.read().unwrap().clone() {
         return a;
     }
-    let a = ureq::AgentBuilder::new().redirects(0).build();
+    let a = crate::net::agent_builder().redirects(0).build();
     *NO_REDIRECT_AGENT.write().unwrap() = Some(a.clone());
     a
 }
@@ -266,6 +266,8 @@ pub struct QqSong {
 mod browse;
 mod login;
 mod playlists;
+mod lyric;
+pub use lyric::lyric;
 mod search;
 mod url;
 pub use browse::*;
