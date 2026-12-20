@@ -156,9 +156,8 @@ function sidebar() {
    )
    .join('')}`
   $('back').disabled = !backStack.length
-  $('user').innerHTML = accounts.ne
-    ? icon('user', 16) + esc(accounts.ne.nickname || '网易云账号')
-    : icon('login', 16) + '扫码登录'
+  $('user').hidden = !accounts.ne
+  $('user').innerHTML = accounts.ne ? icon('user', 16) + esc(accounts.ne.nickname || '网易云账号') : ''
   $('queue').innerHTML = icon('queue', 21)
   $('report').classList.toggle('active', page.type === 'status')
 }

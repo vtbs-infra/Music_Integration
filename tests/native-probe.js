@@ -37,7 +37,8 @@
           ' covers',
       )
     }
-    $('#user').click()
+    if ($('#user').getClientRects().length) throw Error('unexpected header login button')
+    $('aside [data-act="account"][data-s="ne"]').click()
     await wait(() => $('#qrcode img')?.naturalWidth > 30, 'invalid QR')
     $('[data-act=close]').click()
     $('#q').value = '晴天'

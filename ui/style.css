@@ -267,6 +267,9 @@ kbd {
 .play:hover {
   background: #086752;
 }
+#user[hidden] {
+  display: none;
+}
 #user {
   max-width: 180px;
   overflow: hidden;
